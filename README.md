@@ -26,7 +26,7 @@ There is no functional browser here for you to download and start browsing the i
 
 ## So, What's the Problem?
 
-Everything I've encountered so far suggests that getting a reasonably functional web browser running on the Xbox 360 is going to be an absolute nightmare, if it's even possible at all. It has 512MB and vibecoding this bitch using an SDK that I can't compile properly without doing a lot of shit to my xbox. And plugging a usb into my xbox every time to test iterations is tiresome.
+Everything I've encountered so far suggests that getting a reasonably functional web browser running on the Xbox 360 is going to be an absolute nightmare, if it's even possible at all. It has 512MB of RAM and I'm vibecoding this bitch using an SDK that I can't compile properly without doing a lot of shit to my xbox. And plugging a usb into my xbox every time to test iterations is tiresome.
 
 Maybe we can get something extremely lightweight working.
 
