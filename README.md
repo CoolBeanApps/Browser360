@@ -1,1 +1,49 @@
-# Browser360
+# Browser 360
+
+Hey, Christian here.
+
+The goal of this project is pretty simple: make a functioning web browser for the Xbox 360.
+
+I cannot begin to tell you how early in development this application currently is.
+
+In fact, every time I think about this project, I'm reminded of an old advertisement supposedly placed by Antarctic explorer Ernest Shackleton looking for crew members for an expedition:
+
+> "Men wanted for hazardous journey. Low wages, bitter cold, long hours of complete darkness. Safe return doubtful. Honour and recognition in event of success."
+
+That's pretty much where we're at.
+
+## Current Development Status
+
+**Pre-Alpha | Experimental | Not Functional**
+
+To call this application unstable would be underselling it.
+
+**This application does not even compile properly**
+
+If you load it onto your xbox 360, you see a pacman endscreen.
+
+There is no functional browser here for you to download and start browsing the internet with. We're not there yet. We're not even particularly close.
+
+## So, What's the Problem?
+
+Everything I've encountered so far suggests that getting a reasonably functional web browser running on the Xbox 360 is going to be an absolute nightmare, if it's even possible at all. It has 512MB and vibecoding this bitch using an SDK that I can't compile properly without doing a lot of shit to my xbox. And plugging a usb into my xbox every time to test iterations is tiresome.
+
+Maybe we can get something extremely lightweight working.
+
+Or maybe this whole thing is a complete waste of time.
+
+## What's Next?
+
+There's a very real possibility that the Xbox 360's hardware limitations will make this project impractical. But I'd still like to see how far I can push it.
+
+After all, we put a man on the fucking moon.
+
+Surely we can get an Xbox 360 to load the spacejam website.
+
+Anyway, that's where this project currently stands.
+
+**- Christian**
+
+---
+
+*Browser 360 is an experimental, unofficial project and is not affiliated with or endorsed by Microsoft.*
