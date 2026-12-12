@@ -1,5 +1,19 @@
 # Browser 360
 
+## Startup menu preview
+
+The next rendering test is a small Xbox 360 startup menu. It puts **Start
+Browsing** and **Settings** on screen before starting the existing browser
+engine. See [menu/README.md](menu/README.md) and the actual-frame host previews
+in `menu/preview/`. The menu XEX is cross-compiled and passes structural checks;
+console display and controller behavior still need a hardware test. The
+existing browser engine remains available as `Browser360-Engine.xex`.
+
+Settings currently exposes a phone QR for GitHub releases. Automatic update
+checking and the Browser 360 bug-report QR intake are still pending. The
+existing intake backend is specific to Jellyfin, so this menu does not send
+Browser 360 reports to it.
+
 Hey, Christian here.
 
 The goal of this project is pretty simple: make a functioning web browser for the Xbox 360.

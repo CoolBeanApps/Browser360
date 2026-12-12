@@ -1,4 +1,4 @@
-Browser360 v0.2 EXPERIMENTAL - native Xbox 360 browser
+Browser360 menu preview - native Xbox 360 browser
 
 Install: copy this entire Browser360 folder to a writable USB drive and launch
 its default.xex using your homebrew launcher. Keep resources and blocklist.txt
@@ -6,13 +6,24 @@ beside default.xex. This requires a homebrew-capable console; it is not a Window
 .exe or a retail-dashboard application. The connection is direct, with no bridge.
 Set the console clock correctly for HTTPS certificate validation.
 
+New startup screen: default.xex is a small independent renderer. D-pad changes
+the selection; A opens Start Browsing or Settings; B backs out of Settings.
+Start Browsing launches Browser360-Engine.xex from the same folder. The old
+browser engine is included unchanged. Check for Updates shows a QR to the
+GitHub releases page. Automatic checking and the bug-report phone QR intake
+are pending. The existing report API is for Jellyfin, not Browser360.
+
+This menu was cross-compiled and passed XEX structural checks, but it has not
+been tested on Xbox hardware. The first test is whether the menu renders and
+responds to controller input. Test that before opening the browser engine.
+
 Implemented: three tabs, URL entry, pointer, history/back, stop/reload, scrolling,
 daisy-wheel and QWERTY input, forms, HTML/CSS layout, Duktape JavaScript, PNG/JPEG/
 GIF/BMP decoding, native HTTP/HTTPS, cookies, redirects, URL-encoded POST, gzip/
 deflate, and built-in domain blocking. Blocking uses the bundled StevenBlack
 hosts list (about 76,000 domains), not uBlock Origin.
 
-Controls
+Browser engine controls (after Start Browsing)
 Left stick: pointer. A: click. Right stick: scroll. Y: address keyboard.
 LB/RB: tabs. B: stop/back. X: reload. Right-stick click: toggle domain blocking.
 Left-stick click: open/close keyboard for focused page field.
