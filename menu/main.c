@@ -195,7 +195,8 @@ static void back(void)
     if (page == SETTINGS || page == LAUNCH_ERROR) {
         page = HOME; selected = 0;
     } else if (page == REPORT || page == UPDATES) {
-        page = SETTINGS; selected = page == REPORT ? 0 : 1;
+        int from_report = page == REPORT;
+        page = SETTINGS; selected = from_report ? 0 : 1;
     }
 }
 
@@ -203,6 +204,16 @@ static void back(void)
 int main(int argc, char **argv)
 {
     device = preview_device();
+    if (argc == 2 && strcmp(argv[1], "selftest") == 0) {
+        page = HOME; selected = 1; activate();
+        if (page != SETTINGS || selected != 0) return 1;
+        activate(); back();
+        if (page != SETTINGS || selected != 0) return 1;
+        selected = 1; activate(); back();
+        if (page != SETTINGS || selected != 1) return 1;
+        back();
+        return page == HOME && selected == 0 ? 0 : 1;
+    }
     if (argc != 3) return 2;
     if (strcmp(argv[1], "home") == 0) page = HOME;
     else if (strcmp(argv[1], "settings") == 0) page = SETTINGS;
