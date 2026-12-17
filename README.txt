@@ -1,4 +1,4 @@
-Browser360 0.1.0-dev.3 Xbox 360 update test build
+Browser360 0.1.0-dev.4 Xbox 360 update test build
 
 Install: copy this entire Browser360 folder to a writable USB drive and launch
 its default.xex using your homebrew launcher. Keep resources and blocklist.txt

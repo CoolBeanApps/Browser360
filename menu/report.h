@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define B360_VERSION "0.1.0-dev.3"
+#define B360_VERSION "0.1.0-dev.4"
 
 typedef struct {
     char id[33];

@@ -20,13 +20,13 @@
   },
   "menu_xex": {
     "bytes": 1249280,
-    "sha256": "5ba594e9f2cf02836582767d4f089e92a4771b068f2692ef586c0886509924c7",
+    "sha256": "ae0f726834728cdf80dc9607abab519475e3537e008926f0ec1a07440ff95a27",
     "structural_check": "PASS",
     "host_navigation_selftest": "PASS",
     "console_execution": "not tested",
     "bug_report_upload": "compiled; not tested on console",
     "github_release_check": "compiled; not tested on console",
-    "automatic_update_install": "compiled; not tested on console or a real GitHub release"
+    "automatic_update_install": "host test passed dev.3 to dev.4; not tested on console or a real GitHub release"
   },
   "host_frontend": "PASS: HTML/CSS/JS/DOM, PNG/JPEG/GIF, controller forms, tabs, keyboards, domain blocking",
   "transport": "PASS: HTTP, TLS certificate/hostname checks, compression, malformed responses, ASAN/UBSAN",
