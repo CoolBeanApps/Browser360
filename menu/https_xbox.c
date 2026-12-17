@@ -4,12 +4,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "compat.h"
 #include "vendor/mbedtls/include/mbedtls/ssl.h"
 #include "vendor/mbedtls/include/mbedtls/entropy.h"
 #include "vendor/mbedtls/include/mbedtls/ctr_drbg.h"
 #include "vendor/mbedtls/include/mbedtls/x509_crt.h"
 #include "vendor/mbedtls/include/mbedtls/error.h"
+#include "vendor/mbedtls/include/mbedtls/sha256.h"
 #include "vendor/x360https/CaCerts.inc"
 
 #define SO_XBOX_INSECURE 0x5801
@@ -206,5 +208,248 @@ cleanup:
     mbedtls_ctr_drbg_free(&rng);
     mbedtls_entropy_free(&entropy);
     closesocket(socket_fd);
+    return success;
+}
+
+static int allowed_host(const char *host)
+{
+    size_t n = strlen(host);
+    const char suffix[] = ".githubusercontent.com";
+    return !strcmp(host,"github.com") || !strcmp(host,"api.github.com") ||
+           (n > sizeof(suffix)-1 && !strcmp(host+n-(sizeof(suffix)-1),suffix));
+}
+
+static int split_url(const char *url, char *host, size_t host_cap,
+                     char *path, size_t path_cap)
+{
+    const char *start, *slash;
+    size_t n;
+    if (strncmp(url,"https://",8)) return 0;
+    start=url+8; slash=strchr(start,'/');
+    if (!slash || (n=(size_t)(slash-start))==0 || n>=host_cap ||
+        strlen(slash)>=path_cap) return 0;
+    memcpy(host,start,n); host[n]=0;
+    strcpy(path,slash);
+    return allowed_host(host) && !strchr(host,'@') && !strchr(host,':') &&
+           !strchr(path,'\r') && !strchr(path,'\n');
+}
+
+static int header_value(const char *header, const char *key, char *out, size_t cap)
+{
+    const char *p=header, *line;
+    size_t n=strlen(key), i, length;
+    while ((line=strstr(p,"\r\n"))!=NULL && line>p) {
+        if ((size_t)(line-p)>n && p[n]==':') {
+            for (i=0;i<n;++i) if (tolower((unsigned char)p[i])!=tolower((unsigned char)key[i])) break;
+            if (i==n) {
+                p+=n+1;
+                while (p<line && (*p==' ' || *p=='\t')) ++p;
+                length=(size_t)(line-p);
+                if (!length || length>=cap) return 0;
+                memcpy(out,p,length); out[length]=0;
+                return 1;
+            }
+        }
+        p=line+2;
+    }
+    return 0;
+}
+
+static int tls_read_some(mbedtls_ssl_context *tls, unsigned char *out, size_t cap)
+{
+    int n=mbedtls_ssl_read(tls,out,cap);
+    if (n==MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) return 0;
+    return n;
+}
+
+static int tls_exact(mbedtls_ssl_context *tls, unsigned char *out, unsigned n)
+{
+    unsigned at=0;
+    while (at<n) { int got=tls_read_some(tls,out+at,n-at); if (got<=0) return 0; at+=(unsigned)got; }
+    return 1;
+}
+
+static int tls_line(mbedtls_ssl_context *tls, char *out, unsigned cap)
+{
+    unsigned n=0; unsigned char c;
+    while (n+1<cap) {
+        if (!tls_exact(tls,&c,1)) return 0;
+        out[n++]=(char)c;
+        if (n>=2 && out[n-2]=='\r' && out[n-1]=='\n') { out[n-2]=0; return 1; }
+    }
+    return 0;
+}
+
+static int decode_sha(const char *hex, unsigned char bytes[32])
+{
+    unsigned i;
+    if (strlen(hex)!=64) return 0;
+    for (i=0;i<32;++i) {
+        unsigned a=(unsigned char)hex[2*i], b=(unsigned char)hex[2*i+1];
+        a=a>='0'&&a<='9'?a-'0':a>='a'&&a<='f'?a-'a'+10:99;
+        b=b>='0'&&b<='9'?b-'0':b>='a'&&b<='f'?b-'a'+10:99;
+        if (a>15 || b>15) return 0;
+        bytes[i]=(unsigned char)((a<<4)|b);
+    }
+    return 1;
+}
+
+static int save_bytes(FILE *file, mbedtls_sha256_context *hash,
+                      const unsigned char *data, unsigned length,
+                      unsigned *total, unsigned expected,
+                      B360Progress progress, void *opaque)
+{
+    if (length>expected-*total || fwrite(data,1,length,file)!=length ||
+        mbedtls_sha256_update_ret(hash,data,length)) return 0;
+    *total+=length;
+    if (progress) progress(*total,expected,opaque);
+    return 1;
+}
+
+int b360_https_download(const char *url, const char *file, unsigned expected_size,
+                        const char *expected_sha, B360Progress progress,
+                        void *opaque, char *error, size_t error_capacity)
+{
+    static char address[4200], host[128], path[4096], header[8192];
+    static unsigned char data[32768];
+    XNetStartupParams network;
+    WSADATA wsa;
+    SYSTEMTIME utc;
+    mbedtls_sha256_context hash;
+    unsigned char expected[32], actual[32];
+    unsigned total=0, redirects, i;
+    FILE *output=NULL;
+    int success=0;
+    if (!error || !error_capacity) return 0;
+    snprintf(error,error_capacity,"DOWNLOAD FAILED");
+    if (!url || strlen(url)>=sizeof(address) || !file || !expected_size ||
+        expected_size>256U*1024U*1024U || !decode_sha(expected_sha,expected)) return 0;
+    strcpy(address,url);
+    GetSystemTime(&utc);
+    if (utc.wYear<2025 || utc.wYear>2099) {
+        snprintf(error,error_capacity,"SET XBOX CLOCK FOR HTTPS"); return 0;
+    }
+    memset(&network,0,sizeof(network));
+    network.cfgSizeOfStruct=sizeof(network); network.cfgFlags=XNET_STARTUP_BYPASS_SECURITY;
+    if (XNetStartup(&network)!=0 || WSAStartup(MAKEWORD(2,2),&wsa)!=0) {
+        snprintf(error,error_capacity,"NETWORK UNAVAILABLE"); return 0;
+    }
+    output=fopen(file,"wb");
+    if (!output) { snprintf(error,error_capacity,"CANNOT WRITE UPDATE FILE"); return 0; }
+    mbedtls_sha256_init(&hash);
+    if (mbedtls_sha256_starts_ret(&hash,0)) goto finish;
+    for (redirects=0;redirects<5;++redirects) {
+        SOCKET socket_fd=INVALID_SOCKET;
+        mbedtls_entropy_context entropy;
+        mbedtls_ctr_drbg_context rng;
+        mbedtls_x509_crt roots;
+        mbedtls_ssl_config config;
+        mbedtls_ssl_context tls;
+        char value[4200], request[4700];
+        int n, code=0, ret, redirect=0, done=0;
+        unsigned used=0;
+        if (!split_url(address,host,sizeof(host),path,sizeof(path)) || !connect_host(host,&socket_fd)) {
+            snprintf(error,error_capacity,"GITHUB ASSET CONNECTION FAILED"); goto finish;
+        }
+        mbedtls_entropy_init(&entropy); mbedtls_ctr_drbg_init(&rng);
+        mbedtls_x509_crt_init(&roots); mbedtls_ssl_config_init(&config); mbedtls_ssl_init(&tls);
+        ret=mbedtls_ctr_drbg_seed(&rng,mbedtls_entropy_func,&entropy,
+                                  (const unsigned char *)"Browser360Update",16);
+        if (!ret) ret=mbedtls_x509_crt_parse(&roots,(const unsigned char *)g_caPem,sizeof(g_caPem));
+        if (ret>=0) ret=mbedtls_ssl_config_defaults(&config,MBEDTLS_SSL_IS_CLIENT,
+                                  MBEDTLS_SSL_TRANSPORT_STREAM,MBEDTLS_SSL_PRESET_DEFAULT);
+        if (!ret) {
+            mbedtls_ssl_conf_authmode(&config,MBEDTLS_SSL_VERIFY_REQUIRED);
+            mbedtls_ssl_conf_ca_chain(&config,&roots,NULL);
+            mbedtls_ssl_conf_rng(&config,mbedtls_ctr_drbg_random,&rng);
+            mbedtls_ssl_conf_min_version(&config,MBEDTLS_SSL_MAJOR_VERSION_3,MBEDTLS_SSL_MINOR_VERSION_3);
+            ret=mbedtls_ssl_setup(&tls,&config);
+        }
+        if (!ret) ret=mbedtls_ssl_set_hostname(&tls,host);
+        if (!ret) {
+            mbedtls_ssl_set_bio(&tls,(void *)(UINT_PTR)socket_fd,tls_send,tls_recv,NULL);
+            ret=mbedtls_ssl_handshake(&tls);
+        }
+        if (ret || mbedtls_ssl_get_verify_result(&tls)) {
+            snprintf(error,error_capacity,"GITHUB TLS CHECK FAILED"); goto close_tls;
+        }
+        n=snprintf(request,sizeof(request),"GET %s HTTP/1.1\r\nHost: %s\r\n"
+            "User-Agent: Browser360/%s\r\nAccept: application/octet-stream\r\n"
+            "Accept-Encoding: identity\r\nConnection: close\r\n\r\n",path,host,B360_VERSION);
+        if (n<0 || n>=(int)sizeof(request)) goto close_tls;
+        for (i=0;i<(unsigned)n;) {
+            ret=mbedtls_ssl_write(&tls,(const unsigned char *)request+i,n-i);
+            if (ret<=0) goto close_tls;
+            i+=(unsigned)ret;
+        }
+        while (used+1<sizeof(header)) {
+            if (!tls_exact(&tls,(unsigned char *)header+used,1)) goto close_tls;
+            used++;
+            if (used>=4 && !memcmp(header+used-4,"\r\n\r\n",4)) break;
+        }
+        if (used+1==sizeof(header)) { snprintf(error,error_capacity,"GITHUB HEADERS TOO LARGE"); goto close_tls; }
+        header[used]=0;
+        if (strncmp(header,"HTTP/1.",7) || header[8]!=' ' ||
+            !isdigit((unsigned char)header[9]) || !isdigit((unsigned char)header[10]) ||
+            !isdigit((unsigned char)header[11])) goto close_tls;
+        code=(header[9]-'0')*100+(header[10]-'0')*10+(header[11]-'0');
+        if (code==301 || code==302 || code==303 || code==307 || code==308) {
+            if (!header_value(header,"Location",value,sizeof(value))) goto close_tls;
+            if (value[0]=='/') {
+                if (strlen(host)+strlen(value)+9>=sizeof(address)) goto close_tls;
+                snprintf(address,sizeof(address),"https://%s%s",host,value);
+            } else { if (strlen(value)>=sizeof(address)) goto close_tls; strcpy(address,value); }
+            if (!split_url(address,host,sizeof(host),path,sizeof(path))) goto close_tls;
+            redirect=1;
+        } else if (code==200) {
+            int chunked=header_value(header,"Transfer-Encoding",value,sizeof(value)) &&
+                        !strcmp(value,"chunked");
+            if (header_value(header,"Content-Length",value,sizeof(value))) {
+                char *end; unsigned long size=strtoul(value,&end,10);
+                if (*end || size!=expected_size) {
+                    snprintf(error,error_capacity,"UPDATE SIZE DOES NOT MATCH GITHUB"); goto close_tls;
+                }
+            } else if (!chunked) goto close_tls;
+            if (chunked) {
+                for (;;) {
+                    unsigned long length; char *end;
+                    if (!tls_line(&tls,value,128)) goto close_tls;
+                    length=strtoul(value,&end,16);
+                    if (end==value || (*end && *end!=';') || length>expected_size-total) goto close_tls;
+                    if (!length) break;
+                    while (length) {
+                        unsigned take=length>sizeof(data)?sizeof(data):(unsigned)length;
+                        if (!tls_exact(&tls,data,take) ||
+                            !save_bytes(output,&hash,data,take,&total,expected_size,progress,opaque)) goto close_tls;
+                        length-=take;
+                    }
+                    if (!tls_exact(&tls,data,2) || data[0]!='\r' || data[1]!='\n') goto close_tls;
+                }
+            } else while (total<expected_size) {
+                unsigned take=expected_size-total;
+                if (take>sizeof(data)) take=sizeof(data);
+                if (!tls_exact(&tls,data,take) ||
+                    !save_bytes(output,&hash,data,take,&total,expected_size,progress,opaque)) goto close_tls;
+            }
+            done=1;
+        } else snprintf(error,error_capacity,"GITHUB DOWNLOAD HTTP %d",code);
+close_tls:
+        mbedtls_ssl_close_notify(&tls);
+        mbedtls_ssl_free(&tls); mbedtls_ssl_config_free(&config);
+        mbedtls_x509_crt_free(&roots); mbedtls_ctr_drbg_free(&rng); mbedtls_entropy_free(&entropy);
+        closesocket(socket_fd);
+        if (redirect) continue;
+        if (done) {
+            if (total==expected_size && !mbedtls_sha256_finish_ret(&hash,actual) &&
+                !memcmp(actual,expected,32) && !fflush(output)) success=1;
+            else snprintf(error,error_capacity,"UPDATE CHECKSUM FAILED");
+        }
+        break;
+    }
+    if (redirects==5) snprintf(error,error_capacity,"TOO MANY GITHUB REDIRECTS");
+finish:
+    mbedtls_sha256_free(&hash);
+    if (output && fclose(output)) success=0;
+    if (!success) remove(file);
     return success;
 }

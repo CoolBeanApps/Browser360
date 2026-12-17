@@ -1,6 +1,7 @@
 #include "updates.h"
 #include "https.h"
 #include "report.h"
+#include "json.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -52,6 +53,63 @@ static int compare_version(const Version *a, const Version *b)
     return 0;
 }
 
+static B360Json release_json;
+
+static int valid_digest(const char *text)
+{
+    unsigned i;
+    if (strlen(text)!=71 || strncmp(text,"sha256:",7)) return 0;
+    for (i=7;i<71;++i)
+        if (!((text[i]>='0'&&text[i]<='9') || (text[i]>='a'&&text[i]<='f'))) return 0;
+    return 1;
+}
+
+int b360_updates_find_release(const char *json, const char *installed, B360Release *out)
+{
+    Version current, best, candidate;
+    int row, found=0;
+    if (!json || !out || !parse_version(installed,&current) ||
+        !b360_json_parse(&release_json,json) || release_json.tokens[0].type!='[') return -1;
+    memset(out,0,sizeof(*out));
+    for (row=1;row<release_json.tokens[0].next;row=release_json.tokens[row].next) {
+        int tag_token, assets, asset;
+        char tag[48], name[110], expected[110], digest[80];
+        unsigned size;
+        B360Release release;
+        if (release_json.tokens[row].type!='{' ||
+            !b360_json_is(&release_json,json,b360_json_key(&release_json,json,row,"draft"),"false")) continue;
+        tag_token=b360_json_key(&release_json,json,row,"tag_name");
+        if (!b360_json_string(&release_json,json,tag_token,tag,sizeof(tag)) || tag[0]!='v' ||
+            !parse_version(tag,&candidate) || compare_version(&candidate,&current)<=0 ||
+            (found && compare_version(&candidate,&best)<=0)) continue;
+        assets=b360_json_key(&release_json,json,row,"assets");
+        if (assets<0 || release_json.tokens[assets].type!='[') continue;
+        snprintf(expected,sizeof(expected),"Browser360-%s-Xbox360.b360",tag);
+        for (asset=assets+1;asset<release_json.tokens[assets].next;
+             asset=release_json.tokens[asset].next) {
+            int state;
+            if (release_json.tokens[asset].type!='{') continue;
+            state=b360_json_key(&release_json,json,asset,"state");
+            if (!b360_json_string(&release_json,json,state,name,sizeof(name)) ||
+                strcmp(name,"uploaded")) continue;
+            if (!b360_json_string(&release_json,json,b360_json_key(&release_json,json,asset,"name"),name,sizeof(name)) ||
+                strcmp(name,expected)) continue;
+            if (!b360_json_string(&release_json,json,b360_json_key(&release_json,json,asset,"digest"),digest,sizeof(digest)) ||
+                !valid_digest(digest) ||
+                !b360_json_number(&release_json,json,b360_json_key(&release_json,json,asset,"size"),&size) ||
+                !size || size>256U*1024U*1024U) continue;
+            memset(&release,0,sizeof(release));
+            strcpy(release.version,tag+1); strcpy(release.tag,tag);
+            strcpy(release.sha256,digest+7); release.size=size;
+            snprintf(release.url,sizeof(release.url),
+                "https://github.com/CoolBeanApps/Browser360/releases/download/%s/%s",tag,expected);
+            *out=release; best=candidate; found=1;
+            break;
+        }
+    }
+    return found;
+}
+
 int b360_updates_find_newer(const char *json, const char *installed,
                             char *version, size_t capacity)
 {
@@ -89,37 +147,37 @@ int b360_updates_find_newer(const char *json, const char *installed,
     return found;
 }
 
-int b360_updates_check(char *status, size_t capacity)
+int b360_updates_check(B360Release *release, char *status, size_t capacity)
 {
 #ifdef MENU_PREVIEW
+    (void)release;
     snprintf(status, capacity, "PREVIEW ONLY - NO GITHUB REQUEST");
-    return 0;
+    return -1;
 #else
-    B360HttpResponse response;
-    char version[48];
+    static B360HttpResponse response;
     int newer;
+    if (!release) return -1;
+    memset(release,0,sizeof(*release));
     if (!b360_https_request("api.github.com",
-        "/repos/CoolBeanApps/Browser360/releases?per_page=5", "GET", NULL, 0,
+        "/repos/CoolBeanApps/Browser360/releases?per_page=3", "GET", NULL, 0,
         &response)) {
         snprintf(status, capacity, "%s", response.error);
-        return 0;
+        return -1;
     }
     if (response.status != 200) {
         snprintf(status, capacity, "GITHUB CHECK FAILED (HTTP %d)", response.status);
-        return 0;
+        return -1;
     }
-    newer = b360_updates_find_newer(response.body, B360_VERSION, version, sizeof(version));
+    newer = b360_updates_find_release(response.body, B360_VERSION, release);
     if (newer < 0) goto invalid;
     if (!newer) {
         snprintf(status, capacity, "NO NEWER PUBLIC RELEASE");
-        return 1;
+        return 0;
     }
-    /* A release needs validated asset metadata and a separate installer before
-       it can be offered for installation. Never label a URL as an update. */
-    snprintf(status, capacity, "NEW RELEASE: %s", version);
+    snprintf(status, capacity, "AVAILABLE: %s", release->tag);
     return 1;
 invalid:
     snprintf(status, capacity, "INVALID GITHUB RELEASE RESPONSE");
-    return 0;
+    return -1;
 #endif
 }

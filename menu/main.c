@@ -16,7 +16,9 @@
 #include "font.h"
 #include "report.h"
 #include "updates.h"
+#include "https.h"
 #include "qrcodegen.h"
+#include "compat.h"
 
 #ifndef MENU_PREVIEW
 DWORD XInputGetState(DWORD user, XINPUT_STATE *state);
@@ -40,6 +42,8 @@ static int selected = 0;
 static B360Report report;
 static char report_status[80] = "SCAN QR, THEN PRESS A TO SEND DIAGNOSTICS";
 static char update_status[80] = "A CHECK GITHUB RELEASES";
+static B360Release available_release;
+static int update_available;
 static int report_ready = 0;
 static D3DDevice *device;
 static D3DRECT rects[2048];
@@ -162,8 +166,12 @@ static void frame(void)
         text(57, 192, 1, WHITE, "CHECK GITHUB ON THE XBOX");
         text(57, 228, 1, MUTED, "CURRENT: " B360_VERSION);
         text(57, 264, 1, ACCENT, update_status);
-        text(57, 313, 1, FAINT, "INSTALLER IS NOT AVAILABLE IN THIS BUILD.");
-        text(38, 440, 1, MUTED, "A CHECK AGAIN     B BACK TO SETTINGS");
+        text(57, 313, 1, FAINT, update_available ?
+             "PACKAGE INCLUDES MENU AND BROWSER ENGINE" :
+             "PUBLIC GITHUB RELEASES; NO ACCOUNT NEEDED");
+        text(38, 440, 1, MUTED, update_available ?
+             "A DOWNLOAD    X CHECK AGAIN    B BACK" :
+             "A CHECK AGAIN     B BACK TO SETTINGS");
     } else {
         text(38, 129, 2, WHITE, "COULD NOT OPEN BROWSER");
         box(PANEL, 37, 169, 566, 135);
@@ -193,6 +201,75 @@ static void browse(void)
 #endif
 }
 
+#ifndef MENU_PREVIEW
+static int copy_installer(void)
+{
+    FILE *in=fopen("game:\\Browser360-Updater.xex","rb");
+    FILE *out=NULL;
+    char bytes[32768];
+    size_t n;
+    int ok=0;
+    if (!in) return 0;
+    out=fopen("game:\\b360-update\\installer.part","wb");
+    if (!out) goto done;
+    while ((n=fread(bytes,1,sizeof(bytes),in))!=0)
+        if (fwrite(bytes,1,n,out)!=n) goto done;
+    if (ferror(in) || fflush(out)) goto done;
+    ok=1;
+done:
+    fclose(in);
+    if (out && fclose(out)) ok=0;
+    if (!ok) { remove("game:\\b360-update\\installer.part"); return 0; }
+    remove("game:\\b360-update\\installer.xex");
+    return rename("game:\\b360-update\\installer.part",
+                  "game:\\b360-update\\installer.xex")==0;
+}
+
+static void download_progress(unsigned received, unsigned total, void *opaque)
+{
+    (void)opaque;
+    snprintf(update_status,sizeof(update_status),"DOWNLOADING: %u / %u KB",
+             received/1024, total/1024);
+    frame();
+}
+
+static void download_update(void)
+{
+    const char *part="game:\\b360-update\\package.part";
+    const char *package="game:\\b360-update\\package.b360";
+    const char *ready="game:\\b360-update\\ready.txt";
+    FILE *f;
+    char error[96];
+    if (!CreateDirectoryA("game:\\b360-update",NULL) &&
+        GetLastError()!=ERROR_ALREADY_EXISTS) {
+        strcpy(update_status,"CANNOT CREATE UPDATE DIRECTORY"); return;
+    }
+    if (!copy_installer()) { strcpy(update_status,"INSTALLER FILE IS MISSING"); return; }
+    strcpy(update_status,"CONNECTING TO GITHUB..."); frame();
+    if (!b360_https_download(available_release.url,part,available_release.size,
+                             available_release.sha256,download_progress,NULL,error,sizeof(error))) {
+        snprintf(update_status,sizeof(update_status),"%s",error); return;
+    }
+    remove(package);
+    if (rename(part,package)) { strcpy(update_status,"CANNOT SAVE DOWNLOADED UPDATE"); return; }
+    f=fopen("game:\\b360-update\\ready.part","wb");
+    if (!f) { strcpy(update_status,"CANNOT QUEUE UPDATE"); return; }
+    if (fprintf(f,"B360READY1\n%s\n%u\n%s\n",available_release.version,
+                available_release.size,available_release.sha256)<0 || fflush(f)) {
+        fclose(f); remove("game:\\b360-update\\ready.part");
+        strcpy(update_status,"CANNOT WRITE UPDATE REQUEST"); return;
+    }
+    if (fclose(f)) { strcpy(update_status,"CANNOT CLOSE UPDATE REQUEST"); return; }
+    remove(ready);
+    if (rename("game:\\b360-update\\ready.part",ready)) {
+        strcpy(update_status,"CANNOT START INSTALLER"); return;
+    }
+    strcpy(update_status,"VERIFIED. INSTALLING UPDATE..."); frame();
+    XLaunchNewImage("game:\\b360-update\\installer.xex",0);
+    strcpy(update_status,"RESTART TO COMPLETE INSTALLATION");
+}
+#endif
+
 static void activate(void)
 {
     if (page == HOME) {
@@ -211,9 +288,17 @@ static void activate(void)
         frame();
         b360_report_upload(&report, report_status, sizeof(report_status));
     } else if (page == UPDATES) {
-        strcpy(update_status, "CHECKING GITHUB...");
-        frame();
-        b360_updates_check(update_status, sizeof(update_status));
+        if (update_available) {
+#ifndef MENU_PREVIEW
+            download_update();
+#else
+            strcpy(update_status,"PREVIEW ONLY - NO DOWNLOAD");
+#endif
+        } else {
+            strcpy(update_status, "CHECKING GITHUB...");
+            frame();
+            update_available=b360_updates_check(&available_release,update_status,sizeof(update_status))==1;
+        }
     }
 }
 
@@ -261,6 +346,13 @@ int main(void)
     WORD old_buttons = 0;
     int ready = 0;
     HRESULT hr;
+    FILE *result=fopen("game:\\b360-update\\last-result.txt","rb");
+    if (result) {
+        size_t n=fread(update_status,1,sizeof(update_status)-1,result);
+        update_status[n]=0;
+        fclose(result);
+        remove("game:\\b360-update\\last-result.txt");
+    }
 
     memset(&pp, 0, sizeof(pp));
     pp.BackBufferWidth = W;
@@ -301,6 +393,11 @@ int main(void)
             selected = 1 - selected;
         if (pressed & XINPUT_GAMEPAD_B) back();
         else if (pressed & XINPUT_GAMEPAD_A) activate();
+        else if ((pressed & XINPUT_GAMEPAD_X) && page==UPDATES) {
+            update_available=0;
+            strcpy(update_status,"CHECKING GITHUB..."); frame();
+            update_available=b360_updates_check(&available_release,update_status,sizeof(update_status))==1;
+        }
         else if ((pressed & XINPUT_GAMEPAD_START) && page == HOME) browse();
     }
 }

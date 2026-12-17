@@ -5,15 +5,18 @@
 The next rendering test is a small Xbox 360 startup menu. It puts **Start
 Browsing** and **Settings** on screen before starting the existing browser
 engine. See [menu/README.md](menu/README.md) and the actual-frame host previews
-in `menu/preview/`. The menu XEX is cross-compiled with the full Xbox SDK and passes structural checks;
+in `menu/preview/`. The launcher, menu and updater XEX files are cross-compiled
+with the full Xbox SDK and pass structural checks;
 console display and controller behavior still need a hardware test. The
 existing browser engine remains available as `Browser360-Engine.xex`.
 
 The current source includes a Browser360 bug-report QR and a public GitHub
 release check. The phone form accepts its report ID and application details.
 The native HTTPS additions compile but have not been tested on console. The
-update checker compares versions but does not yet download or install a
-release. It requires no account or embedded credentials.
+update screen checks public GitHub release assets, downloads only after A is
+pressed, checks their size and SHA-256, and hands off to a recoverable installer.
+The first install of this build still needs USB; subsequent releases can use
+the GitHub flow if the console test succeeds. No account or embedded credentials.
 
 Hey, Christian here.
 

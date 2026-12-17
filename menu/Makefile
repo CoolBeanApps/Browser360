@@ -1,7 +1,7 @@
 OXDK_DIR ?= ../../oxdk
 OXDK_TARGET := xbox360
 MBEDTLS_SRCS := $(wildcard vendor/mbedtls/library/*.c)
-SRCS := main.c report.c updates.c qrcodegen.c https_xbox.c $(MBEDTLS_SRCS)
+SRCS := main.c report.c updates.c json.c qrcodegen.c https_xbox.c $(MBEDTLS_SRCS)
 XEX_TITLE := Browser360Menu
 XENON_ABI := 1
 XDK_LIBS := xapilib,d3d9,xboxkrnl,xnet,libcMT

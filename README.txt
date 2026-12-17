@@ -1,4 +1,4 @@
-Browser360 0.1.0-dev.2 Xbox 360 test build
+Browser360 0.1.0-dev.3 Xbox 360 update test build
 
 Install: copy this entire Browser360 folder to a writable USB drive and launch
 its default.xex using your homebrew launcher. Keep resources and blocklist.txt
@@ -6,17 +6,22 @@ beside default.xex. This requires a homebrew-capable console; it is not a Window
 .exe or a retail-dashboard application. The connection is direct, with no bridge.
 Set the console clock correctly for HTTPS certificate validation.
 
-New startup screen: default.xex is a small independent renderer. D-pad changes
+New startup: default.xex is a small launcher. It starts Browser360-Menu.xex
+or resumes an interrupted update. In the menu, D-pad changes
 the selection; A opens Start Browsing or Settings; B backs out of Settings.
 Start Browsing launches Browser360-Engine.xex from the same folder. The old
 browser engine is included unchanged. Settings has a Browser360 bug-report QR
 and a separate anonymous GitHub release version check. The report sends only
-a short diagnostic text after you press A. The update screen does not download
-or install a new version yet. No app account or API token is required.
+a short diagnostic text after you press A. In Updates, press A to check, then
+A again to download a verified newer release. X checks again. The installer
+backs up installed files and can roll back an interrupted update. No app account
+or API token is required. The first install of this updater still requires USB.
 
-This menu was cross-compiled and passed XEX structural checks, but it has not
-been tested on Xbox hardware. The first test is whether the menu renders and
-responds to controller input. Test that before opening the browser engine.
+The launcher, menu and updater passed XEX structural checks, but they have not
+been tested on Xbox hardware. Confirm menu rendering and controls before trying
+an update. Use a writable USB folder with room for a downloaded bundle, staging
+and backup copies (at least 40 MB free for the present build). Keep the old
+install ZIP available until the update succeeds on your console.
 
 Implemented: three tabs, URL entry, pointer, history/back, stop/reload, scrolling,
 daisy-wheel and QWERTY input, forms, HTML/CSS layout, Duktape JavaScript, PNG/JPEG/

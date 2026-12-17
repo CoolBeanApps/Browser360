@@ -2,7 +2,10 @@
 
 The menu renders at 640 x 480 with D3D `Clear` rectangles. D-pad chooses a
 card, A selects, B goes back, and Start launches the separate browser engine.
-`Browser360-Engine.xex` and `resources/` must stay beside `default.xex`.
+`default.xex` is a small launcher that stays installed. It opens
+`Browser360-Menu.xex` (this menu) or resumes a queued update. Keep the menu,
+`Browser360-Engine.xex`, `Browser360-Updater.xex`, `blocklist.txt`, and
+`resources/` in the same writable folder.
 
 ## Report a Bug
 
@@ -23,29 +26,32 @@ uploading. The request is bounded and rejects redirects.
 
 Press A on Check for Updates to query the public GitHub releases API over
 HTTPS. It compares published release tags with the compiled version, including
-developer prereleases. This is an anonymous GET request with no Google account,
-GitHub token, password, cookie, or sign-in. The updater is **not
-complete**: this build does not download, verify, replace files, or restart.
-The UI says so rather than calling a QR link an installer. A future installer
-must verify asset hashes, stage complete packages, preserve a backup, and run
-as a separate XEX so it can replace the menu and browser executables safely.
+developer prereleases. It offers a download only when a release has an uploaded
+`Browser360-vVERSION-Xbox360.b360` asset with a SHA-256 digest and bounded
+size. Press A again to download it over certificate-checked HTTPS; the menu
+streams it to disk, checks the size and SHA-256, then launches a separate
+installer XEX. Checking never downloads by itself. No Google account, GitHub
+token, password, cookie, or sign-in is required.
 
-`scripts/package_update.py` specifies the complete release bundle: the new
-`default.xex` menu, `Browser360-Engine.xex`, `Browser360-Updater.xex`,
-`blocklist.txt`, and `resources/`. It writes a ZIP and per-file SHA-256 manifest
-for public GitHub release assets. It refuses to package until the separate
-updater XEX exists. Console-side downloading, recovery, and installation are
-still outstanding; the packager alone does not add them.
+The installer verifies the package and every file before touching the live
+application. It copies backups, records a recovery journal, replaces the menu,
+engine, updater and resources, and commits at the end. The launcher can resume
+an interrupted transaction and restore the old files. The stable launcher is
+outside the update bundle to preserve the recovery entry point. An update that
+removes a resource does not delete the old resource yet.
+
+`scripts/package_update.py` writes the complete `.b360` bundle and a JSON
+manifest for inspection. Publish the bundle as an asset of a GitHub release
+tagged `vVERSION`, with a version higher than the installed build. The release
+API supplies the asset digest. The JSON asset is optional for the Xbox.
 
 ## Build status
 
-The host preview compiles and its menu navigation self-test passes. The native
-menu, QR, HTTPS, and GitHub release-check code now compiles with the full XDK;
-the resulting XEX passes the OXDK structural checker. Console display,
-controller behavior, HTTPS requests, and launch of the separate engine still
-require an Xbox 360 test. A successful build is not evidence of those runtime
-behaviors. Do not publish it as a working automatic updater: downloads and
-installation are not yet implemented.
+The host navigation, release parser, package installation, checksum rejection,
+and rollback tests pass. The launcher, menu and updater compile with the full
+XDK and pass XEX structural checks. Actual GitHub HTTPS, flash/USB file moves,
+graphics, and restart still require an Xbox 360 test. Installing this update
+capability once from USB is necessary because earlier builds have no downloader.
 
 Build with patched Xenon ABI LLVM/OXDK and a complete Xbox 360 XDK:
 
@@ -62,7 +68,7 @@ frontend and backend per the previous build checkpoint.
 The preview is built with:
 
 ```sh
-cc -DMENU_PREVIEW -O2 menu/main.c menu/report.c menu/updates.c \
+cc -DMENU_PREVIEW -O2 menu/main.c menu/report.c menu/updates.c menu/json.c \
    menu/qrcodegen.c -o /tmp/browser360-preview
 /tmp/browser360-preview selftest
 /tmp/browser360-preview report /tmp/report.ppm
