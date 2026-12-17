@@ -14,7 +14,9 @@
 #include <xinputdefs.h>
 #endif
 #include "font.h"
-#include "qr_releases.h"
+#include "report.h"
+#include "updates.h"
+#include "qrcodegen.h"
 
 #ifndef MENU_PREVIEW
 DWORD XInputGetState(DWORD user, XINPUT_STATE *state);
@@ -35,6 +37,10 @@ void HalReturnToFirmware(unsigned int routine);
 enum page { HOME, SETTINGS, REPORT, UPDATES, LAUNCH_ERROR };
 static enum page page = HOME;
 static int selected = 0;
+static B360Report report;
+static char report_status[80] = "SCAN QR, THEN PRESS A TO SEND DIAGNOSTICS";
+static char update_status[80] = "A CHECK GITHUB RELEASES";
+static int report_ready = 0;
 static D3DDevice *device;
 static D3DRECT rects[2048];
 static int rect_count;
@@ -57,19 +63,21 @@ static void box(D3DCOLOR color, int x, int y, int width, int height)
                     color, 1.0f, 0, FALSE);
 }
 
-static void releases_qr(int x, int y)
+static void report_qr(int x, int y)
 {
-    int row, col;
-    // 4-module quiet zone. Draw all dark modules in one Clear call.
-    box(WHITE, x, y, 148, 148);
-    for (row = 0; row < 29; ++row)
-        for (col = 0; col < 29; ++col)
-            if (RELEASES_QR[row] & (1UL << (28 - col))) {
+    int row, col, edge, scale = 3;
+    if (!report_ready) return;
+    edge = (report.qr_size + 8) * scale;
+    box(WHITE, x, y, edge, edge);
+    for (row = 0; row < report.qr_size; ++row)
+        for (col = 0; col < report.qr_size; ++col)
+            if (qrcodegen_getModule(report.qr, col, row)) {
                 D3DRECT *r = &rects[rect_count++];
-                r->x1 = x + 16 + col * 4;
-                r->y1 = y + 16 + row * 4;
-                r->x2 = r->x1 + 4;
-                r->y2 = r->y1 + 4;
+                r->x1 = x + (col + 4) * scale;
+                r->y1 = y + (row + 4) * scale;
+                r->x2 = r->x1 + scale;
+                r->y2 = r->y1 + scale;
+                if (rect_count == 2048) flush(BG);
             }
     flush(BG);
 }
@@ -128,29 +136,34 @@ static void frame(void)
     } else if (page == SETTINGS) {
         text(38, 119, 2, WHITE, "SETTINGS");
         card(162, selected == 0, "REPORT A BUG",
-             "PHONE QR INTAKE - INTEGRATION PENDING");
+             "SCAN ON PHONE AND SEND XBOX DIAGNOSTICS");
         card(262, selected == 1, "CHECK FOR UPDATES",
-             "GITHUB RELEASE CHECK - INTEGRATION PENDING");
+             "CHECK GITHUB RELEASES ON THE XBOX");
         text(38, 440, 1, MUTED, "A SELECT     B BACK");
     } else if (page == REPORT) {
         text(38, 129, 2, WHITE, "REPORT A BUG");
-        box(PANEL, 37, 169, 566, 188);
-        box(ACCENT, 37, 169, 5, 188);
-        text(57, 192, 1, WHITE, "QR REPORT LINK IS NOT ACTIVE YET");
-        text(57, 228, 1, MUTED, "THE CURRENT PHONE INTAKE IS FOR JELLYFIN.");
-        text(57, 250, 1, MUTED, "BROWSER 360 NEEDS ITS OWN REPORT ROUTE.");
-        text(57, 286, 1, FAINT, "NO REPORT HAS BEEN SENT.");
+        box(PANEL, 37, 169, 566, 245);
+        box(ACCENT, 37, 169, 5, 245);
+        if (report_ready) {
+    report_qr(377, 188);
+            text(56, 191, 1, WHITE, "SCAN WITH YOUR PHONE");
+            text(56, 220, 1, MUTED, "REPORT ID:");
+            text(56, 239, 1, MUTED, report.id);
+            text(56, 273, 1, MUTED, "APP: BROWSER360");
+            text(56, 290, 1, MUTED, "VERSION: " B360_VERSION);
+            text(56, 340, 1, ACCENT, "A SEND BUG REPORT");
+        } else text(56, 191, 1, WHITE, "COULD NOT CREATE REPORT ID");
+        text(38, 418, 1, FAINT, report_status);
         text(38, 440, 1, MUTED, "B BACK TO SETTINGS");
     } else if (page == UPDATES) {
         text(38, 129, 2, WHITE, "CHECK FOR UPDATES");
         box(PANEL, 37, 169, 566, 188);
         box(ACCENT, 37, 169, 5, 188);
-        text(57, 192, 1, WHITE, "SCAN FOR GITHUB RELEASES");
-        text(57, 228, 1, MUTED, "CURRENT BUILD: MENU PREVIEW");
-        text(57, 264, 1, MUTED, "AUTOMATIC CHECK IS PENDING.");
-        text(57, 300, 1, FAINT, "NO NETWORK REQUEST WAS MADE.");
-        releases_qr(432, 189);
-        text(38, 440, 1, MUTED, "B BACK TO SETTINGS");
+        text(57, 192, 1, WHITE, "CHECK GITHUB ON THE XBOX");
+        text(57, 228, 1, MUTED, "CURRENT: " B360_VERSION);
+        text(57, 264, 1, ACCENT, update_status);
+        text(57, 313, 1, FAINT, "INSTALLER IS NOT AVAILABLE IN THIS BUILD.");
+        text(38, 440, 1, MUTED, "A CHECK AGAIN     B BACK TO SETTINGS");
     } else {
         text(38, 129, 2, WHITE, "COULD NOT OPEN BROWSER");
         box(PANEL, 37, 169, 566, 135);
@@ -187,6 +200,20 @@ static void activate(void)
         else { page = SETTINGS; selected = 0; }
     } else if (page == SETTINGS) {
         page = selected == 0 ? REPORT : UPDATES;
+        if (page == REPORT) {
+            report_ready = b360_report_new(&report);
+            strcpy(report_status, report_ready ?
+                   "SCAN QR, THEN PRESS A TO SEND DIAGNOSTICS" :
+                   "CHECK CONSOLE CLOCK AND REOPEN REPORT");
+        }
+    } else if (page == REPORT && report_ready) {
+        strcpy(report_status, "SENDING TO COOLBEANAPPS.LOL...");
+        frame();
+        b360_report_upload(&report, report_status, sizeof(report_status));
+    } else if (page == UPDATES) {
+        strcpy(update_status, "CHECKING GITHUB...");
+        frame();
+        b360_updates_check(update_status, sizeof(update_status));
     }
 }
 
@@ -217,7 +244,10 @@ int main(int argc, char **argv)
     if (argc != 3) return 2;
     if (strcmp(argv[1], "home") == 0) page = HOME;
     else if (strcmp(argv[1], "settings") == 0) page = SETTINGS;
-    else if (strcmp(argv[1], "report") == 0) page = REPORT;
+    else if (strcmp(argv[1], "report") == 0) {
+        page = REPORT;
+        report_ready = b360_report_new(&report);
+    }
     else if (strcmp(argv[1], "updates") == 0) page = UPDATES;
     else return 2;
     frame();

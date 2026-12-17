@@ -5,6 +5,16 @@
     "structural_check": "PASS",
     "console_execution": "not tested"
   },
+  "menu_xex": {
+    "bytes": 987136,
+    "sha256": "a3472401220da81591f15f84db30cbfe9642cd1580f70805c679ec4d335989d1",
+    "structural_check": "PASS",
+    "host_navigation_selftest": "PASS",
+    "console_execution": "not tested",
+    "bug_report_upload": "compiled; not tested on console",
+    "github_release_check": "compiled; not tested on console",
+    "automatic_update_install": "not implemented"
+  },
   "host_frontend": "PASS: HTML/CSS/JS/DOM, PNG/JPEG/GIF, controller forms, tabs, keyboards, domain blocking",
   "transport": "PASS: HTTP, TLS certificate/hostname checks, compression, malformed responses, ASAN/UBSAN",
   "ublock_origin": "unsupported",

@@ -9,9 +9,9 @@ Set the console clock correctly for HTTPS certificate validation.
 New startup screen: default.xex is a small independent renderer. D-pad changes
 the selection; A opens Start Browsing or Settings; B backs out of Settings.
 Start Browsing launches Browser360-Engine.xex from the same folder. The old
-browser engine is included unchanged. Check for Updates shows a QR to the
-GitHub releases page. Automatic checking and the bug-report phone QR intake
-are pending. The existing report API is for Jellyfin, not Browser360.
+browser engine is included unchanged. The newer menu source has a Browser360
+bug-report QR and anonymous GitHub release check, but those changes are not
+in this packaged XEX. No app account or API token is required.
 
 This menu was cross-compiled and passed XEX structural checks, but it has not
 been tested on Xbox hardware. The first test is whether the menu renders and
