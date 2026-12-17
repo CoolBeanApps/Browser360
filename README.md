@@ -5,7 +5,8 @@
 The next rendering test is a small Xbox 360 startup menu. It puts **Start
 Browsing** and **Settings** on screen before starting the existing browser
 engine. See [menu/README.md](menu/README.md) and the actual-frame host previews
-in `menu/preview/`. The launcher, menu and updater XEX files are cross-compiled
+in `menu/preview/`. Copy only `default.xex` into a new writable folder. It
+unpacks the supporting files under an internal folder at first launch. The launcher, menu and updater XEX files are cross-compiled
 with the full Xbox SDK and pass structural checks;
 console display and controller behavior still need a hardware test. The
 existing browser engine remains available as `Browser360-Engine.xex`.

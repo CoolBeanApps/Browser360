@@ -1,27 +1,30 @@
-Browser360 0.1.0-dev.4 Xbox 360 update test build
+Browser360 0.1.0-dev.5 one-file Xbox 360 update test build
 
-Install: copy this entire Browser360 folder to a writable USB drive and launch
-its default.xex using your homebrew launcher. Keep resources and blocklist.txt
-beside default.xex. This requires a homebrew-capable console; it is not a Windows
-.exe or a retail-dashboard application. The connection is direct, with no bridge.
+Install: copy only default.xex into a fresh writable folder on your USB drive
+and launch it using your homebrew launcher. On first launch it extracts the
+menu, engine, updater, and browser resources into that folder. Keep the internal
+folders after installation. This requires a homebrew-capable console; it is not
+a Windows .exe or a retail-dashboard application. No bridge is required.
 Set the console clock correctly for HTTPS certificate validation.
 
-New startup: default.xex is a small launcher. It starts Browser360-Menu.xex
+New startup: default.xex is the only top-level executable. It starts the menu
 or resumes an interrupted update. In the menu, D-pad changes
 the selection; A opens Start Browsing or Settings; B backs out of Settings.
-Start Browsing launches Browser360-Engine.xex from the same folder. The old
+Start Browsing launches the engine from the internal system folder. The old
 browser engine is included unchanged. Settings has a Browser360 bug-report QR
 and a separate anonymous GitHub release version check. The report sends only
 a short diagnostic text after you press A. In Updates, press A to check, then
-A again to download a verified newer release. X checks again. The installer
+A again to download a verified newer release. X checks again. Interrupted
+downloads retry from the last written byte; USB write errors are identified.
+The installer
 backs up installed files and can roll back an interrupted update. No app account
 or API token is required. The first install of this updater still requires USB.
 
 The launcher, menu and updater passed XEX structural checks, but they have not
 been tested on Xbox hardware. Confirm menu rendering and controls before trying
 an update. Use a writable USB folder with room for a downloaded bundle, staging
-and backup copies (at least 40 MB free for the present build). Keep the old
-install ZIP available until the update succeeds on your console.
+and backup copies (at least 50 MB free for the present build). Keep the old
+install available until the update succeeds on your console.
 
 Implemented: three tabs, URL entry, pointer, history/back, stop/reload, scrolling,
 daisy-wheel and QWERTY input, forms, HTML/CSS layout, Duktape JavaScript, PNG/JPEG/

@@ -42,7 +42,7 @@ static int connect_host(const char *host, SOCKET *result)
     struct sockaddr_in address;
     SOCKET socket_fd;
     BOOL yes = TRUE;
-    DWORD timeout = 12000;
+    DWORD timeout = 30000;
     int i;
     if (XNetDnsLookup(host, NULL, &dns) != 0 || !dns) return 0;
     for (i = 0; i < 100 && dns->iStatus == WSAEINPROGRESS; ++i) Sleep(50);
@@ -317,7 +317,7 @@ int b360_https_download(const char *url, const char *file, unsigned expected_siz
     SYSTEMTIME utc;
     mbedtls_sha256_context hash;
     unsigned char expected[32], actual[32];
-    unsigned total=0, redirects, i;
+    unsigned total=0, redirects, attempt, i;
     FILE *output=NULL;
     int success=0;
     if (!error || !error_capacity) return 0;
@@ -338,18 +338,24 @@ int b360_https_download(const char *url, const char *file, unsigned expected_siz
     if (!output) { snprintf(error,error_capacity,"CANNOT WRITE UPDATE FILE"); return 0; }
     mbedtls_sha256_init(&hash);
     if (mbedtls_sha256_starts_ret(&hash,0)) goto finish;
-    for (redirects=0;redirects<5;++redirects) {
+    /* A release asset can stall partway through on a console connection.
+       Keep the verified prefix and request the remaining bytes again. */
+    for (attempt=0;attempt<4 && !success;++attempt) for (redirects=0;redirects<5;++redirects) {
         SOCKET socket_fd=INVALID_SOCKET;
         mbedtls_entropy_context entropy;
         mbedtls_ctr_drbg_context rng;
         mbedtls_x509_crt roots;
         mbedtls_ssl_config config;
         mbedtls_ssl_context tls;
-        char value[4200], request[4700];
-        int n, code=0, ret, redirect=0, done=0;
+        char value[4200], request[4700], range[48];
+        int n, code=0, ret, redirect=0, done=0, retry=1;
         unsigned used=0;
-        if (!split_url(address,host,sizeof(host),path,sizeof(path)) || !connect_host(host,&socket_fd)) {
-            snprintf(error,error_capacity,"GITHUB ASSET CONNECTION FAILED"); goto finish;
+        if (redirects==0) strcpy(address,url);
+        if (!split_url(address,host,sizeof(host),path,sizeof(path))) {
+            snprintf(error,error_capacity,"INVALID GITHUB ASSET URL"); goto finish;
+        }
+        if (!connect_host(host,&socket_fd)) {
+            snprintf(error,error_capacity,"GITHUB ASSET CONNECTION FAILED"); break;
         }
         mbedtls_entropy_init(&entropy); mbedtls_ctr_drbg_init(&rng);
         mbedtls_x509_crt_init(&roots); mbedtls_ssl_config_init(&config); mbedtls_ssl_init(&tls);
@@ -373,9 +379,11 @@ int b360_https_download(const char *url, const char *file, unsigned expected_siz
         if (ret || mbedtls_ssl_get_verify_result(&tls)) {
             snprintf(error,error_capacity,"GITHUB TLS CHECK FAILED"); goto close_tls;
         }
+        if (total) snprintf(range,sizeof(range),"Range: bytes=%u-\r\n",total);
+        else range[0]=0;
         n=snprintf(request,sizeof(request),"GET %s HTTP/1.1\r\nHost: %s\r\n"
             "User-Agent: Browser360/%s\r\nAccept: application/octet-stream\r\n"
-            "Accept-Encoding: identity\r\nConnection: close\r\n\r\n",path,host,B360_VERSION);
+            "Accept-Encoding: identity\r\n%sConnection: close\r\n\r\n",path,host,B360_VERSION,range);
         if (n<0 || n>=(int)sizeof(request)) goto close_tls;
         for (i=0;i<(unsigned)n;) {
             ret=mbedtls_ssl_write(&tls,(const unsigned char *)request+i,n-i);
@@ -401,12 +409,28 @@ int b360_https_download(const char *url, const char *file, unsigned expected_siz
             } else { if (strlen(value)>=sizeof(address)) goto close_tls; strcpy(address,value); }
             if (!split_url(address,host,sizeof(host),path,sizeof(path))) goto close_tls;
             redirect=1;
-        } else if (code==200) {
+        } else if (code==200 || code==206) {
             int chunked=header_value(header,"Transfer-Encoding",value,sizeof(value)) &&
                         !strcmp(value,"chunked");
+            if (total) {
+                unsigned first,last,whole;
+                char extra;
+                if (code!=206 || !header_value(header,"Content-Range",value,sizeof(value)) ||
+                    sscanf(value,"bytes %u-%u/%u%c",&first,&last,&whole,&extra)!=3 ||
+                    first!=total || last!=expected_size-1 || whole!=expected_size) {
+                    retry=0;
+                    snprintf(error,error_capacity,"GITHUB DID NOT RESUME DOWNLOAD");
+                    goto close_tls;
+                }
+            } else if (code!=200) {
+                retry=0;
+                snprintf(error,error_capacity,"UNEXPECTED GITHUB RANGE RESPONSE");
+                goto close_tls;
+            }
             if (header_value(header,"Content-Length",value,sizeof(value))) {
                 char *end; unsigned long size=strtoul(value,&end,10);
-                if (*end || size!=expected_size) {
+                if (*end || size!=expected_size-total) {
+                    retry=0;
                     snprintf(error,error_capacity,"UPDATE SIZE DOES NOT MATCH GITHUB"); goto close_tls;
                 }
             } else if (!chunked) goto close_tls;
@@ -432,21 +456,36 @@ int b360_https_download(const char *url, const char *file, unsigned expected_siz
                     !save_bytes(output,&hash,data,take,&total,expected_size,progress,opaque)) goto close_tls;
             }
             done=1;
-        } else snprintf(error,error_capacity,"GITHUB DOWNLOAD HTTP %d",code);
+        } else {
+            retry=0;
+            snprintf(error,error_capacity,"GITHUB DOWNLOAD HTTP %d",code);
+        }
 close_tls:
+        if (ferror(output)) {
+            retry=0;
+            snprintf(error,error_capacity,"USB WRITE FAILED; CHECK FREE SPACE");
+        }
         mbedtls_ssl_close_notify(&tls);
         mbedtls_ssl_free(&tls); mbedtls_ssl_config_free(&config);
         mbedtls_x509_crt_free(&roots); mbedtls_ctr_drbg_free(&rng); mbedtls_entropy_free(&entropy);
         closesocket(socket_fd);
         if (redirect) continue;
         if (done) {
-            if (total==expected_size && !mbedtls_sha256_finish_ret(&hash,actual) &&
-                !memcmp(actual,expected,32) && !fflush(output)) success=1;
-            else snprintf(error,error_capacity,"UPDATE CHECKSUM FAILED");
+            if (fflush(output)) {
+                retry=0;
+                snprintf(error,error_capacity,"USB WRITE FAILED; CHECK FREE SPACE");
+            } else if (total==expected_size && !mbedtls_sha256_finish_ret(&hash,actual) &&
+                       !memcmp(actual,expected,32)) success=1;
+            else {
+                retry=0;
+                snprintf(error,error_capacity,"UPDATE CHECKSUM FAILED");
+            }
         }
+        if (!retry) attempt=4;
         break;
     }
-    if (redirects==5) snprintf(error,error_capacity,"TOO MANY GITHUB REDIRECTS");
+    if (!success && attempt>=4 && !strcmp(error,"DOWNLOAD FAILED"))
+        snprintf(error,error_capacity,"DOWNLOAD INTERRUPTED AFTER 4 TRIES");
 finish:
     mbedtls_sha256_free(&hash);
     if (output && fclose(output)) success=0;

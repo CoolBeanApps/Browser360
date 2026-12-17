@@ -1,6 +1,6 @@
 OXDK_DIR ?= ../../oxdk
 OXDK_TARGET := xbox360
-SRCS := main.c
+SRCS := main.c payload.S
 XEX_TITLE := Browser360Boot
 XENON_ABI := 1
 XDK_LIBS := xapilib,xboxkrnl,libcMT

@@ -6,27 +6,28 @@
     "console_execution": "not tested"
   },
   "launcher_xex": {
-    "bytes": 331776,
-    "sha256": "2c95eb28f1d3b8cb7c04be4ad2574b69e3b9e711a50695c2e9106d97ce46a493",
+    "bytes": 12001280,
+    "sha256": "a7125644c6cdd55bc988aac10d59032f13b7f3186cdb260ac4d1ec76ca4b1a4c",
     "structural_check": "PASS",
-    "console_execution": "not tested"
+    "console_execution": "not tested",
+    "one_file_bootstrap": "embedded complete dev.5 bundle; host install passed; console not tested"
   },
   "updater_xex": {
     "bytes": 724992,
-    "sha256": "aeead5bd2ad1c853ced66becf80cb5a164a53f757597836a54ec6cedd6cc97e0",
+    "sha256": "8d02176a08812c4593c468fdbb803786edb2fe8df1fc04e0d20bbfee0e6ca017",
     "structural_check": "PASS",
     "host_transaction_tests": "PASS: install, digest rejection, rollback",
     "console_execution": "not tested"
   },
   "menu_xex": {
     "bytes": 1249280,
-    "sha256": "ae0f726834728cdf80dc9607abab519475e3537e008926f0ec1a07440ff95a27",
+    "sha256": "9ffbf8896172386cda344f8427398068e9632c46229fbbbe7ee4176fcf7708d0",
     "structural_check": "PASS",
     "host_navigation_selftest": "PASS",
     "console_execution": "not tested",
     "bug_report_upload": "compiled; not tested on console",
     "github_release_check": "compiled; not tested on console",
-    "automatic_update_install": "host test passed dev.3 to dev.4; not tested on console or a real GitHub release"
+    "automatic_update_install": "range retry and internal system layout compiled; console not tested"
   },
   "host_frontend": "PASS: HTML/CSS/JS/DOM, PNG/JPEG/GIF, controller forms, tabs, keyboards, domain blocking",
   "transport": "PASS: HTTP, TLS certificate/hostname checks, compression, malformed responses, ASAN/UBSAN",

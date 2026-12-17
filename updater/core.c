@@ -70,9 +70,9 @@ static int path_ok(const char *path)
     size_t n = strlen(path);
     if (!n || n > PATH_LIMIT || path[0] == '/' || strstr(path, "..") ||
         strstr(path, "//") || path[n-1] == '/') return 0;
-    if (!strcmp(path, "Browser360-Menu.xex") ||
-        !strcmp(path, "Browser360-Engine.xex") ||
-        !strcmp(path, "Browser360-Updater.xex") ||
+    if (!strcmp(path, "system/Browser360-Menu.xex") ||
+        !strcmp(path, "system/Browser360-Engine.xex") ||
+        !strcmp(path, "system/Browser360-Updater.xex") ||
         !strcmp(path, "blocklist.txt")) return 1;
     if (strncmp(path, "resources/", 10)) return 0;
     for (; *p; ++p)
@@ -238,9 +238,9 @@ static int stage_package(const char *root, B360UpdateProgress progress, void *op
     fclose(in);
     { unsigned required = 0, resource = 0;
       for (i = 0; i < count; ++i) {
-          if (!strcmp(entries[i].path,"Browser360-Menu.xex")) required |= 1;
-          else if (!strcmp(entries[i].path,"Browser360-Engine.xex")) required |= 2;
-          else if (!strcmp(entries[i].path,"Browser360-Updater.xex")) required |= 4;
+          if (!strcmp(entries[i].path,"system/Browser360-Menu.xex")) required |= 1;
+          else if (!strcmp(entries[i].path,"system/Browser360-Engine.xex")) required |= 2;
+          else if (!strcmp(entries[i].path,"system/Browser360-Updater.xex")) required |= 4;
           else if (!strcmp(entries[i].path,"blocklist.txt")) required |= 8;
           else resource++;
       }

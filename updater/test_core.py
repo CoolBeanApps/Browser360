@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="b360-update-test-") as temporary:
                     str(mbed / "library/sha256.c"), str(mbed / "library/platform_util.c"),
                     "-o", str(exe)], check=True)
     source, app = tmp / "source", tmp / "app"
-    names = ("Browser360-Menu.xex", "Browser360-Engine.xex", "Browser360-Updater.xex", "blocklist.txt")
+    names = ("system/Browser360-Menu.xex", "system/Browser360-Engine.xex", "system/Browser360-Updater.xex", "blocklist.txt")
     for name in names:
         payload = b"XEX2" + b"n" * 50 if name.endswith(".xex") else b"new blocklist"
         write(source / name, payload)
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix="b360-update-test-") as temporary:
     assert (app / "blocklist.txt").read_bytes() == b"new blocklist"
     # Recover an interrupted replacement from persistent backups and journal.
     write(app / "b360-update/backup/blocklist.txt", b"previous working blocklist")
-    write(app / "b360-update/transaction.txt", b"B360TXN1\n5\n1 Browser360-Menu.xex\n1 Browser360-Engine.xex\n1 Browser360-Updater.xex\n1 blocklist.txt\n1 resources/en/test.txt\n")
+    write(app / "b360-update/transaction.txt", b"B360TXN1\n5\n1 system/Browser360-Menu.xex\n1 system/Browser360-Engine.xex\n1 system/Browser360-Updater.xex\n1 blocklist.txt\n1 resources/en/test.txt\n")
     for name in (*names[:3], "resources/en/test.txt"):
         write(app / "b360-update/backup" / name, b"XEX2" + b"p" * 50 if name.endswith(".xex") else b"previous resource")
     assert "ROLLED BACK" in run(exe, "recover", app, False)

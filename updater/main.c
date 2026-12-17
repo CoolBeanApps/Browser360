@@ -93,7 +93,7 @@ int main(void)
     if (okay || !strncmp(status, "PREVIOUS UPDATE ROLLED BACK", 27) ||
         !strncmp(status, "UPDATE PACKAGE FAILED", 21) ||
         !strncmp(status, "UPDATE REQUEST IS INVALID", 25))
-        XLaunchNewImage("game:\\Browser360-Menu.xex", 0);
+        XLaunchNewImage("game:\\system\\Browser360-Menu.xex", 0);
     HalReturnToFirmware(1);
     return okay ? 0 : 1;
 }

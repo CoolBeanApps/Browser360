@@ -17,7 +17,7 @@ PRODUCT = "browser360-xbox360"
 MAGIC = b"B360UPD1"
 MAX_PACKAGE = 256 * 1024 * 1024
 MAX_UNPACKED = 512 * 1024 * 1024
-REQUIRED = ("Browser360-Menu.xex", "Browser360-Engine.xex", "Browser360-Updater.xex", "blocklist.txt")
+REQUIRED = ("system/Browser360-Menu.xex", "system/Browser360-Engine.xex", "system/Browser360-Updater.xex", "blocklist.txt")
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?\Z")
 
 

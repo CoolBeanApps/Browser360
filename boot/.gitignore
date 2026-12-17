@@ -1,3 +1,5 @@
+package.h
+payload.S
 *.o
 default.xex
 .oxdklink/

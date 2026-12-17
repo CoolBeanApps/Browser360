@@ -1,0 +1,5 @@
+build/
+**/*.o
+default.xex
+Browser360-Menu.xex
+Browser360-Updater.xex

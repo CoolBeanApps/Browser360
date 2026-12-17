@@ -185,7 +185,7 @@ static void frame(void)
 static void browse(void)
 {
 #ifndef MENU_PREVIEW
-    FILE *engine = fopen("game:\\Browser360-Engine.xex", "rb");
+    FILE *engine = fopen("game:\\system\\Browser360-Engine.xex", "rb");
     if (!engine) {
         page = LAUNCH_ERROR;
         return;
@@ -193,7 +193,7 @@ static void browse(void)
     fclose(engine);
     // On a successful launch this call does not return. The existing browser
     // remains a separate XEX so menu rendering cannot corrupt its startup.
-    XLaunchNewImage("game:\\Browser360-Engine.xex", 0);
+    XLaunchNewImage("game:\\system\\Browser360-Engine.xex", 0);
     DbgPrint("browser360-menu: XLaunchNewImage unexpectedly returned\n");
     page = LAUNCH_ERROR;
 #else
@@ -204,7 +204,7 @@ static void browse(void)
 #ifndef MENU_PREVIEW
 static int copy_installer(void)
 {
-    FILE *in=fopen("game:\\Browser360-Updater.xex","rb");
+    FILE *in=fopen("game:\\system\\Browser360-Updater.xex","rb");
     FILE *out=NULL;
     char bytes[32768];
     size_t n;

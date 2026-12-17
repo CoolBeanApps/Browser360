@@ -68,7 +68,7 @@ int b360_report_text(const B360Report *report, char *out, size_t capacity)
         "Browser360 diagnostic report\n"
         "Application: Browser360\nVersion: %s\nDate (UTC): %s\n"
         "Report ID: %s\nMenu: startup shell\n"
-        "Browser engine: separate Browser360-Engine.xex\n",
+        "Browser engine: internal system/Browser360-Engine.xex\n",
         B360_VERSION, report->date, report->id);
     return n > 0 && (size_t)n < capacity;
 }
