@@ -1,5 +1,22 @@
 # Browser 360
 
+## dev.15 display test
+
+This build keeps the existing NetSurf HTML parser and layout engine. The
+browser's Xbox display path now presents through the same D3D back buffer calls
+as the working startup menu. To keep this first test simple, it shows a
+640×360, 16-colour version of the page with black bars above and below. This
+is a diagnostic rendering path, not a finished browser: colours and fine text
+will be limited, and complex pages can render slowly. The LT + RT + Start
+shortcut launches the startup menu directly from the browser loop.
+
+The engine change is recorded in `scripts/engine-safe-present.patch` against
+the dev.14 engine source checkpoint. Build output includes only one dashboard
+entry, `Browser360/default.xex`; the engine and updater live in `system/`.
+Use **Check for Updates** to install the dev.15 package from the public GitHub
+release, or extract the ZIP for a fresh USB install. Console rendering and
+return to menu still require a hardware test.
+
 ## Startup menu preview
 
 The next rendering test is a small Xbox 360 startup menu. It puts **Start
