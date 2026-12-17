@@ -30,7 +30,7 @@ uploading. The request is bounded and rejects redirects.
 ## Updates
 
 Press A on Check for Updates to query the public GitHub releases API over
-HTTPS. It compares published release tags with the compiled version, including
+HTTPS. It scans release pages and compares published tags with the compiled version, including
 developer prereleases. It offers a download only when a release has an uploaded
 `Browser360-vVERSION-Xbox360.b360` asset with a SHA-256 digest and bounded
 size. Press A again to download it over certificate-checked HTTPS; the menu

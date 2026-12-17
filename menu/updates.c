@@ -155,22 +155,39 @@ int b360_updates_check(B360Release *release, char *status, size_t capacity)
     return -1;
 #else
     static B360HttpResponse response;
-    int newer;
+    unsigned page;
+    int found=0;
     if (!release) return -1;
     memset(release,0,sizeof(*release));
-    if (!b360_https_request("api.github.com",
-        "/repos/CoolBeanApps/Browser360/releases?per_page=3", "GET", NULL, 0,
-        &response)) {
-        snprintf(status, capacity, "%s", response.error);
+    /* GitHub's list can place a newly published branch release after older
+       releases. Scan every page, rather than assuming the first is newest. */
+    for (page=1;page<=20;++page) {
+        char path[128];
+        B360Release candidate;
+        int newer, row, count=0;
+        snprintf(path,sizeof(path),
+            "/repos/CoolBeanApps/Browser360/releases?per_page=5&page=%u",page);
+        if (!b360_https_request("api.github.com", path, "GET", NULL, 0, &response)) {
+            snprintf(status, capacity, "%s", response.error);
+            return -1;
+        }
+        if (response.status != 200) {
+            snprintf(status, capacity, "GITHUB CHECK FAILED (HTTP %d)", response.status);
+            return -1;
+        }
+        newer = b360_updates_find_release(response.body,
+            found ? release->version : B360_VERSION, &candidate);
+        if (newer < 0) goto invalid;
+        if (newer) { *release=candidate; found=1; }
+        for (row=1;row<release_json.tokens[0].next;
+             row=release_json.tokens[row].next) ++count;
+        if (count<5) break;
+    }
+    if (page>20) {
+        snprintf(status, capacity, "TOO MANY GITHUB RELEASES");
         return -1;
     }
-    if (response.status != 200) {
-        snprintf(status, capacity, "GITHUB CHECK FAILED (HTTP %d)", response.status);
-        return -1;
-    }
-    newer = b360_updates_find_release(response.body, B360_VERSION, release);
-    if (newer < 0) goto invalid;
-    if (!newer) {
+    if (!found) {
         snprintf(status, capacity, "NO NEWER PUBLIC RELEASE");
         return 0;
     }
