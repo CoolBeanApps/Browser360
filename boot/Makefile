@@ -6,3 +6,4 @@ XENON_ABI := 1
 XDK_LIBS := xapilib,xboxkrnl,libcMT
 CFLAGS := -O2 -Wall -Wno-ignored-attributes
 include $(OXDK_DIR)/oxdk.mk
+main.o: package.h
