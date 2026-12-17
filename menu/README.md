@@ -8,9 +8,18 @@ and `resources/`. Copy the whole folder. Launching the app immediately shows
 Start Browsing, Check for Updates, and Settings. No first-launch installation
 or GitHub request occurs. Only an already queued, interrupted update triggers
 recovery before the menu. Keep the support files and folders with `default.xex`.
-The browser's Back+Start exit launches the menu again rather than returning
-to the dashboard. The engine source change is recorded in
-`scripts/engine-return-to-menu.patch` against the saved engine checkpoint.
+In the browser, hold LT and RT and press Start to return to this menu. The
+previous Back+Start shortcut still works. The engine source changes are
+recorded in `scripts/engine-return-to-menu.patch` and
+`scripts/engine-frontbuffer-and-exit.patch` against the saved checkpoint.
+
+The front-buffer patch sets the presentation format to `D3DFMT_LE_X8R8G8B8`,
+creates matching swap textures, and writes B,G,R,X bytes explicitly. The
+previous engine used `D3DFMT_LIN_A8R8G8B8` without a matching front-buffer
+presentation format. XDK graphics samples use the LE format for swap buffers.
+The host preview dependencies are absent in this checkpoint, so this graphics
+change has only compiled and passed XEX structure checks. Console rendering
+still needs direct verification.
 
 ## Report a Bug
 
