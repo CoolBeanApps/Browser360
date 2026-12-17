@@ -52,6 +52,8 @@ for USB installation, and writes the release bundle and JSON metadata.
 manifest for inspection. Publish the bundle as an asset of a GitHub release
 tagged `vVERSION`, with a version higher than the installed build. The release
 API supplies the asset digest. The JSON asset is optional for the Xbox.
+`scripts/test_release_update.py OLD.zip NEW.b360 NEW_FOLDER` checks a real
+full-package install on a host, including replacement of `default.xex`.
 
 ## Build status
 
