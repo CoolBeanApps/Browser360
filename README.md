@@ -1,5 +1,19 @@
 # Browser 360
 
+## dev.16 performance and menu return test
+
+Dev.15 made the browser output somewhat more readable on an Xbox, but the
+screen remained slow and LT + RT + Start crashed. Dev.16 keeps the same
+graphical output and reduces needless work: it draws on page or controller
+changes, limits drawing to about ten frames per second, and stops animated
+images. Every five seconds, `browser360.log` records one frame's elapsed time,
+Clear call count, and rectangle count. On the menu shortcut it logs the file
+check and GPU idle step before launching `game:\\default.xex`. This build is
+still a console test; it does not establish the cause of the crash.
+
+The incremental engine change is `scripts/engine-demand-render-and-exit.patch`
+against the dev.15 source. The downloadable package updates the entire app.
+
 ## dev.15 display test
 
 This build keeps the existing NetSurf HTML parser and layout engine. The
