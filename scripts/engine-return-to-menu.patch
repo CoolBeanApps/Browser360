@@ -1,0 +1,14 @@
+--- a/engine/frontend/xbox_browser.c
++++ b/engine/frontend/xbox_browser.c
+@@ -249,5 +249,9 @@
+   previous=b;draw();Sleep(33);
+  }
+  browser360_log("EXIT requested");for(i=0;i<TABS;i++)if(tabs[i])browser_window_destroy(tabs[i]->bw);
+- netsurf_exit();b360_net_cleanup();browser360_log("EXIT complete");if(logfile)fclose(logfile);HalReturnToFirmware(1);return 0;
+-}
++ netsurf_exit();b360_net_cleanup();browser360_log("EXIT complete");if(logfile)fclose(logfile);
++#ifndef B360_HOST_PREVIEW
++ XLaunchNewImage("game:\\system\\Browser360-Menu.xex",0);
++#endif
++ HalReturnToFirmware(1);return 0;
++}

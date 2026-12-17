@@ -1,9 +1,10 @@
 {
   "browser_xex": {
     "bytes": 6103040,
-    "sha256": "d5cae05912ab9bf7a1dbdf53ac888f702f799ac6d57de75fea03701ac01b96b2",
+    "sha256": "53188eb0ae880231cb7f9ae6f73e6b09cf9e167f12c3a2e81703efa4636fd1b0",
     "structural_check": "PASS",
-    "console_execution": "not tested"
+    "console_execution": "not tested",
+    "return_to_menu": "Back+Start launches internal menu; native link and XEX structural check passed; console untested"
   },
   "launcher_xex": {
     "bytes": 12001280,
@@ -27,7 +28,7 @@
     "console_execution": "not tested",
     "bug_report_upload": "compiled; not tested on console",
     "github_release_check": "compiled; not tested on console",
-    "automatic_update_install": "host dev.5 to dev.6 package install passed; actual console HTTPS and restart untested"
+    "automatic_update_install": "host dev.5 to dev.7 package install passed; Xbox HTTPS and restart untested"
   },
   "host_frontend": "PASS: HTML/CSS/JS/DOM, PNG/JPEG/GIF, controller forms, tabs, keyboards, domain blocking",
   "transport": "PASS: HTTP, TLS certificate/hostname checks, compression, malformed responses, ASAN/UBSAN",

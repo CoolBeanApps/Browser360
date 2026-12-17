@@ -7,6 +7,9 @@ first launch it unpacks the verified bundle using the updater, putting the
 menu, engine, and updater under `system/` and the browser assets beside
 `default.xex`. Later it opens `system/Browser360-Menu.xex` or resumes a queued
 update. Keep the internal files and folders after the first install.
+The browser's Back+Start exit launches the menu again rather than returning
+to the dashboard. The engine source change is recorded in
+`scripts/engine-return-to-menu.patch` against the saved engine checkpoint.
 
 ## Report a Bug
 

@@ -1,4 +1,4 @@
-Browser360 0.1.0-dev.6 GitHub update test build
+Browser360 0.1.0-dev.7 GitHub update test build
 
 Install: copy only default.xex into a fresh writable folder on your USB drive
 and launch it using your homebrew launcher. On first launch it extracts the
@@ -10,8 +10,8 @@ Set the console clock correctly for HTTPS certificate validation.
 New startup: default.xex is the only top-level executable. It starts the menu
 or resumes an interrupted update. In the menu, D-pad changes
 the selection; A opens Start Browsing or Settings; B backs out of Settings.
-Start Browsing launches the engine from the internal system folder. The old
-browser engine is included unchanged. Settings has a Browser360 bug-report QR
+Start Browsing launches the engine from the internal system folder. Back+Start
+inside the browser returns to the menu. Settings has a Browser360 bug-report QR
 and a separate anonymous GitHub release version check. The report sends only
 a short diagnostic text after you press A. In Updates, press A to check, then
 A again to download a verified newer release. X checks again. Interrupted
