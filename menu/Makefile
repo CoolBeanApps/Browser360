@@ -8,3 +8,4 @@ XDK_LIBS := xapilib,d3d9,xboxkrnl,xnet,libcMT
 CFLAGS := -O2 -Wall -Wno-ignored-attributes -Ivendor/mbedtls/include \
           -Ivendor/x360https -DMBEDTLS_CONFIG_FILE=\"mbedtls_config_xbox.h\"
 include $(OXDK_DIR)/oxdk.mk
+main.o report.o updates.o: report.h

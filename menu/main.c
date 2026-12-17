@@ -44,6 +44,7 @@ static char report_status[80] = "SCAN QR, THEN PRESS A TO SEND DIAGNOSTICS";
 static char update_status[80] = "A CHECK GITHUB RELEASES";
 static B360Release available_release;
 static int update_available;
+static int update_result_pending;
 static int report_ready = 0;
 static D3DDevice *device;
 static D3DRECT rects[2048];
@@ -131,18 +132,19 @@ static void frame(void)
     box(FAINT, 37, 106, 566, 1);
 
     if (page == HOME) {
-        card(133, selected == 0, "START BROWSING",
+        card(125, selected == 0, "START BROWSING",
              "OPEN THE EXPERIMENTAL BROWSER ENGINE");
-        card(233, selected == 1, "SETTINGS",
-             "BUG REPORTS AND SOFTWARE UPDATES");
-        text(38, 366, 1, FAINT, "BROWSER RENDERING IS STILL EXPERIMENTAL");
+        card(225, selected == 1, "CHECK FOR UPDATES",
+             "CHECK GITHUB AND DOWNLOAD WHEN YOU CHOOSE");
+        card(325, selected == 2, "SETTINGS",
+             "REPORT A BUG AND VIEW APP DETAILS");
+        if (update_result_pending) text(38, 419, 1, ACCENT, update_status);
         text(38, 440, 1, MUTED, "A SELECT     START BROWSE");
     } else if (page == SETTINGS) {
         text(38, 119, 2, WHITE, "SETTINGS");
-        card(162, selected == 0, "REPORT A BUG",
+        card(162, 1, "REPORT A BUG",
              "SCAN ON PHONE AND SEND XBOX DIAGNOSTICS");
-        card(262, selected == 1, "CHECK FOR UPDATES",
-             "CHECK GITHUB RELEASES ON THE XBOX");
+        text(39, 295, 1, MUTED, "CURRENT VERSION: " B360_VERSION);
         text(38, 440, 1, MUTED, "A SELECT     B BACK");
     } else if (page == REPORT) {
         text(38, 129, 2, WHITE, "REPORT A BUG");
@@ -171,11 +173,11 @@ static void frame(void)
              "PUBLIC GITHUB RELEASES; NO ACCOUNT NEEDED");
         text(38, 440, 1, MUTED, update_available ?
              "A DOWNLOAD    X CHECK AGAIN    B BACK" :
-             "A CHECK AGAIN     B BACK TO SETTINGS");
+             "A CHECK AGAIN     B BACK TO MENU");
     } else {
         text(38, 129, 2, WHITE, "COULD NOT OPEN BROWSER");
         box(PANEL, 37, 169, 566, 135);
-        text(57, 194, 1, MUTED, "KEEP BROWSER360-ENGINE.XEX BESIDE DEFAULT.XEX.");
+        text(57, 194, 1, MUTED, "SYSTEM/BROWSER360-ENGINE.XEX IS MISSING.");
         text(57, 231, 1, FAINT, "THE MENU IS STILL RUNNING.");
         text(38, 440, 1, MUTED, "B BACK TO HOME");
     }
@@ -274,15 +276,18 @@ static void activate(void)
 {
     if (page == HOME) {
         if (selected == 0) browse();
-        else { page = SETTINGS; selected = 0; }
+        else if (selected == 1) {
+            page = UPDATES;
+            update_available = 0;
+            if (!update_result_pending) strcpy(update_status,"A CHECK GITHUB RELEASES");
+            update_result_pending = 0;
+        } else { page = SETTINGS; selected = 0; }
     } else if (page == SETTINGS) {
-        page = selected == 0 ? REPORT : UPDATES;
-        if (page == REPORT) {
-            report_ready = b360_report_new(&report);
-            strcpy(report_status, report_ready ?
-                   "SCAN QR, THEN PRESS A TO SEND DIAGNOSTICS" :
-                   "CHECK CONSOLE CLOCK AND REOPEN REPORT");
-        }
+        page = REPORT;
+        report_ready = b360_report_new(&report);
+        strcpy(report_status, report_ready ?
+               "SCAN QR, THEN PRESS A TO SEND DIAGNOSTICS" :
+               "CHECK CONSOLE CLOCK AND REOPEN REPORT");
     } else if (page == REPORT && report_ready) {
         strcpy(report_status, "SENDING TO COOLBEANAPPS.LOL...");
         frame();
@@ -305,11 +310,10 @@ static void activate(void)
 static void back(void)
 {
     if (page == SETTINGS || page == LAUNCH_ERROR) {
-        page = HOME; selected = 0;
-    } else if (page == REPORT || page == UPDATES) {
-        int from_report = page == REPORT;
-        page = SETTINGS; selected = from_report ? 0 : 1;
-    }
+        selected = page == LAUNCH_ERROR ? 0 : 2;
+        page = HOME;
+    } else if (page == REPORT) { page = SETTINGS; selected = 0; }
+    else if (page == UPDATES) { page = HOME; selected = 1; }
 }
 
 #ifdef MENU_PREVIEW
@@ -318,13 +322,15 @@ int main(int argc, char **argv)
     device = preview_device();
     if (argc == 2 && strcmp(argv[1], "selftest") == 0) {
         page = HOME; selected = 1; activate();
-        if (page != SETTINGS || selected != 0) return 1;
-        activate(); back();
-        if (page != SETTINGS || selected != 0) return 1;
-        selected = 1; activate(); back();
-        if (page != SETTINGS || selected != 1) return 1;
+        if (page != UPDATES || update_available) return 1;
         back();
-        return page == HOME && selected == 0 ? 0 : 1;
+        if (page != HOME || selected != 1) return 1;
+        selected = 2; activate();
+        if (page != SETTINGS) return 1;
+        activate(); back();
+        if (page != SETTINGS) return 1;
+        back();
+        return page == HOME && selected == 2 ? 0 : 1;
     }
     if (argc != 3) return 2;
     if (strcmp(argv[1], "home") == 0) page = HOME;
@@ -346,12 +352,28 @@ int main(void)
     WORD old_buttons = 0;
     int ready = 0;
     HRESULT hr;
+    /* A previous interrupted update can be resumed, but an ordinary launch
+       never creates or starts an update request. */
+    {
+        FILE *pending = fopen("game:\\b360-update\\transaction.txt", "rb");
+        if (!pending) pending = fopen("game:\\b360-update\\ready.txt", "rb");
+        if (pending) {
+            FILE *installer;
+            fclose(pending);
+            installer = fopen("game:\\b360-update\\installer.xex", "rb");
+            if (installer) {
+                fclose(installer);
+                XLaunchNewImage("game:\\b360-update\\installer.xex", 0);
+            }
+        }
+    }
     FILE *result=fopen("game:\\b360-update\\last-result.txt","rb");
     if (result) {
         size_t n=fread(update_status,1,sizeof(update_status)-1,result);
         update_status[n]=0;
         fclose(result);
         remove("game:\\b360-update\\last-result.txt");
+        update_result_pending = 1;
     }
 
     memset(&pp, 0, sizeof(pp));
@@ -390,7 +412,8 @@ int main(void)
         old_buttons = buttons;
         if ((page == HOME || page == SETTINGS) &&
             (pressed & (XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN)))
-            selected = 1 - selected;
+            if (page == HOME)
+                selected = (selected + ((pressed & XINPUT_GAMEPAD_DPAD_UP) ? 2 : 1)) % 3;
         if (pressed & XINPUT_GAMEPAD_B) back();
         else if (pressed & XINPUT_GAMEPAD_A) activate();
         else if ((pressed & XINPUT_GAMEPAD_X) && page==UPDATES) {

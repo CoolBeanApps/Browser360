@@ -2,11 +2,12 @@
 
 The menu renders at 640 x 480 with D3D `Clear` rectangles. D-pad chooses a
 card, A selects, B goes back, and Start launches the separate browser engine.
-`default.xex` is the only file copied to a new writable install folder. On
-first launch it unpacks the verified bundle using the updater, putting the
-menu, engine, and updater under `system/` and the browser assets beside
-`default.xex`. Later it opens `system/Browser360-Menu.xex` or resumes a queued
-update. Keep the internal files and folders after the first install.
+The top-level `default.xex` is the menu. The release ZIP includes
+`system/Browser360-Engine.xex`, `system/Browser360-Updater.xex`, the blocklist,
+and `resources/`. Copy the whole folder. Launching the app immediately shows
+Start Browsing, Check for Updates, and Settings. No first-launch installation
+or GitHub request occurs. Only an already queued, interrupted update triggers
+recovery before the menu. Keep the support files and folders with `default.xex`.
 The browser's Back+Start exit launches the menu again rather than returning
 to the dashboard. The engine source change is recorded in
 `scripts/engine-return-to-menu.patch` against the saved engine checkpoint.
@@ -39,14 +40,14 @@ and reports a USB write failure separately. Checking never downloads by itself. 
 token, password, cookie, or sign-in is required.
 
 The installer verifies the package and every file before touching the live
-application. It copies backups, records a recovery journal, replaces the menu,
-engine, updater and resources, and commits at the end. The launcher can resume
-an interrupted transaction and restore the old files. The stable launcher is
-outside the update bundle to preserve the recovery entry point. An update that
-removes a resource does not delete the old resource yet.
+application. It copies backups, records a recovery journal, replaces
+`default.xex`, the engine, updater and resources, and commits at the end. A
+separate temporary installer runs while `default.xex` is replaced. The menu
+can resume an interrupted transaction and restore the old files on next start.
+An update that removes a resource does not delete the old resource yet.
 
-`scripts/build_onefile.sh` builds the menu and updater, packs the initial
-bundle into `default.xex`, and writes the release bundle and JSON metadata.
+`scripts/build_folder.sh` builds the menu and updater, creates a complete ZIP
+for USB installation, and writes the release bundle and JSON metadata.
 `scripts/package_update.py` writes the complete `.b360` bundle and a JSON
 manifest for inspection. Publish the bundle as an asset of a GitHub release
 tagged `vVERSION`, with a version higher than the installed build. The release
@@ -55,11 +56,11 @@ API supplies the asset digest. The JSON asset is optional for the Xbox.
 ## Build status
 
 The host navigation, release parser, package installation, checksum rejection,
-and rollback tests pass. The launcher, menu and updater compile with the full
-XDK and pass XEX structural checks. Actual GitHub HTTPS, flash/USB file moves,
-graphics, and restart still require an Xbox 360 test. Moving to the one-file
-layout requires one new copy of `default.xex` in a fresh writable folder;
-the previous updater accepts only the old top-level file layout.
+and rollback tests pass. The menu and updater compile with the full XDK and
+pass XEX structural checks. Actual GitHub HTTPS, USB file moves, graphics,
+and restart still require an Xbox 360 test. This folder layout needs one USB
+install in a fresh writable folder; the one-file bootstrap's updater accepts
+only its previous internal layout.
 
 Build with patched Xenon ABI LLVM/OXDK and a complete Xbox 360 XDK:
 

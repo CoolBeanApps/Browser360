@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Create a bounded, self-checking Xbox update bundle and release metadata.
 
-The launcher default.xex stays installed. This package replaces the menu,
-browser engine, updater helper, blocklist, and resources. No credentials or
-GitHub access are needed to make the assets.
+The menu is default.xex and the package replaces the whole application.
+No credentials or GitHub access are needed to make the assets.
 """
 import argparse
 import hashlib
@@ -17,7 +16,7 @@ PRODUCT = "browser360-xbox360"
 MAGIC = b"B360UPD1"
 MAX_PACKAGE = 256 * 1024 * 1024
 MAX_UNPACKED = 512 * 1024 * 1024
-REQUIRED = ("system/Browser360-Menu.xex", "system/Browser360-Engine.xex", "system/Browser360-Updater.xex", "blocklist.txt")
+REQUIRED = ("default.xex", "system/Browser360-Engine.xex", "system/Browser360-Updater.xex", "blocklist.txt")
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-(?:dev|rc)\.[0-9]+)?\Z")
 
 
