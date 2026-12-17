@@ -15,6 +15,13 @@ recorded in `scripts/engine-return-to-menu.patch` and
 dev.15 replacement is `scripts/engine-safe-present.patch`, applied after the
 dev.14 source changes.
 
+Dev.16 adds `scripts/engine-demand-render-and-exit.patch` after the dev.15
+source. It keeps the graphical browser output but draws only when the page or
+controller changes, limits redraws to about ten per second, and records the
+render cost in `browser360.log`. The return shortcut checks for the menu file,
+waits for GPU work to finish, and logs the stage reached before title launch.
+Its crash still needs an Xbox test and the logs from the failing build.
+
 The dev.14 swap-texture path produced a black corrupted screen on the console.
 The dev.15 diagnostic renderer leaves NetSurf's HTML parsing and RAM layout
 intact, then downsamples the painted frame to 640 x 360 in 16 colours. It draws
