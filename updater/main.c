@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../menu/font.h"
+#include "../menu/update_paths.h"
 
 void DbgPrint(const char *format, ...);
 void HalReturnToFirmware(unsigned int routine);
@@ -78,14 +79,20 @@ int main(void)
 {
     char status[128] = {0};
     int okay;
+    FILE *package;
     start_screen();
     screen("CHECKING PACKAGE",0,1,NULL);
-    okay = b360_apply_update("game:\\", status, sizeof(status),screen,NULL);
+    package = fopen("game:\\b360-update\\package.b360", "rb");
+    if (package) fclose(package);
+    if (!package) {
+        strcpy(status,"PACKAGE NOT FOUND; CHECK APP FOLDER");
+        okay = 0;
+    } else okay = b360_apply_update("game:\\", status, sizeof(status),screen,NULL);
     result(status);
     screen(status,okay ? 1 : 0,1,NULL);
-    Sleep(1500);
+    Sleep(okay ? 1500 : 5000);
     if (!okay) {
-        /* Recovery errors retain the journal so the boot launcher retries. */
+        /* Recovery errors retain the journal for a retry from the menu. */
         FILE *journal = fopen("game:\\b360-update\\transaction.txt", "rb");
         if (!journal) remove("game:\\b360-update\\ready.txt");
         else fclose(journal);

@@ -27,6 +27,7 @@ def main() -> None:
         assert (app / "default.xex").read_bytes() != (source / "default.xex").read_bytes()
         assert not (app / "system/Browser360-Menu.xex").exists()
         update_dir = app / "b360-update"
+        assert not update_dir.exists()  # A fresh launch has nothing to install.
         update_dir.mkdir()
         (update_dir / "package.b360").write_bytes(bundle.read_bytes())
         version = bundle.name.removeprefix("Browser360-v").removesuffix("-Xbox360.b360")
@@ -39,6 +40,11 @@ def main() -> None:
                         str(ROOT / "updater/core.c"), str(ROOT / "updater/host_main.c"),
                         str(mbed / "library/sha256.c"), str(mbed / "library/platform_util.c"),
                         "-o", str(exe)], check=True)
+        # Xbox game: follows the running XEX's directory. The old helper lived
+        # under b360-update/, so its game: root could no longer see ready.txt.
+        wrong_root = subprocess.run([str(exe), "apply", str(update_dir) + "/"],
+                                    capture_output=True, text=True)
+        assert wrong_root.returncode != 0 and "UPDATE REQUEST IS INVALID" in wrong_root.stdout
         result = subprocess.run([str(exe), "apply", str(app) + "/"],
                                 check=True, capture_output=True, text=True)
         assert "INSTALLED" in result.stdout

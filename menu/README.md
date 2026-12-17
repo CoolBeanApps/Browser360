@@ -35,7 +35,9 @@ developer prereleases. It offers a download only when a release has an uploaded
 `Browser360-vVERSION-Xbox360.b360` asset with a SHA-256 digest and bounded
 size. Press A again to download it over certificate-checked HTTPS; the menu
 streams it to disk, checks the size and SHA-256, then launches a separate
-installer XEX. The download retries interrupted reads with an HTTP byte range
+installer XEX from the same app directory as `default.xex`. Keeping the helper
+in that directory preserves the `game:` root across the title switch. The
+temporary helper is removed when the menu returns. The download retries interrupted reads with an HTTP byte range
 and reports a USB write failure separately. Checking never downloads by itself. No Google account, GitHub
 token, password, cookie, or sign-in is required.
 

@@ -19,6 +19,7 @@
 #include "https.h"
 #include "qrcodegen.h"
 #include "compat.h"
+#include "update_paths.h"
 
 #ifndef MENU_PREVIEW
 DWORD XInputGetState(DWORD user, XINPUT_STATE *state);
@@ -212,7 +213,7 @@ static int copy_installer(void)
     size_t n;
     int ok=0;
     if (!in) return 0;
-    out=fopen("game:\\b360-update\\installer.part","wb");
+    out=fopen(B360_INSTALLER_PART,"wb");
     if (!out) goto done;
     while ((n=fread(bytes,1,sizeof(bytes),in))!=0)
         if (fwrite(bytes,1,n,out)!=n) goto done;
@@ -221,10 +222,9 @@ static int copy_installer(void)
 done:
     fclose(in);
     if (out && fclose(out)) ok=0;
-    if (!ok) { remove("game:\\b360-update\\installer.part"); return 0; }
-    remove("game:\\b360-update\\installer.xex");
-    return rename("game:\\b360-update\\installer.part",
-                  "game:\\b360-update\\installer.xex")==0;
+    if (!ok) { remove(B360_INSTALLER_PART); return 0; }
+    remove(B360_INSTALLER_XEX);
+    return rename(B360_INSTALLER_PART,B360_INSTALLER_XEX)==0;
 }
 
 static void download_progress(unsigned received, unsigned total, void *opaque)
@@ -267,7 +267,7 @@ static void download_update(void)
         strcpy(update_status,"CANNOT START INSTALLER"); return;
     }
     strcpy(update_status,"VERIFIED. INSTALLING UPDATE..."); frame();
-    XLaunchNewImage("game:\\b360-update\\installer.xex",0);
+    XLaunchNewImage(B360_INSTALLER_XEX,0);
     strcpy(update_status,"RESTART TO COMPLETE INSTALLATION");
 }
 #endif
@@ -360,11 +360,16 @@ int main(void)
         if (pending) {
             FILE *installer;
             fclose(pending);
-            installer = fopen("game:\\b360-update\\installer.xex", "rb");
+            installer = fopen(B360_INSTALLER_XEX, "rb");
             if (installer) {
                 fclose(installer);
-                XLaunchNewImage("game:\\b360-update\\installer.xex", 0);
+                XLaunchNewImage(B360_INSTALLER_XEX, 0);
             }
+        } else {
+            /* The helper is used only during installation, never as a
+               second permanent dashboard launch file. */
+            remove(B360_INSTALLER_XEX);
+            remove(B360_OLD_INSTALLER);
         }
     }
     FILE *result=fopen("game:\\b360-update\\last-result.txt","rb");
