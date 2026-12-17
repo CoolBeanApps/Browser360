@@ -11,15 +11,17 @@ recovery before the menu. Keep the support files and folders with `default.xex`.
 In the browser, hold LT and RT and press Start to return to this menu. The
 previous Back+Start shortcut still works. The engine source changes are
 recorded in `scripts/engine-return-to-menu.patch` and
-`scripts/engine-frontbuffer-and-exit.patch` against the saved checkpoint.
+`scripts/engine-frontbuffer-and-exit.patch` against the saved checkpoint. The
+dev.15 replacement is `scripts/engine-safe-present.patch`, applied after the
+dev.14 source changes.
 
-The front-buffer patch sets the presentation format to `D3DFMT_LE_X8R8G8B8`,
-creates matching swap textures, and writes B,G,R,X bytes explicitly. The
-previous engine used `D3DFMT_LIN_A8R8G8B8` without a matching front-buffer
-presentation format. XDK graphics samples use the LE format for swap buffers.
-The host preview dependencies are absent in this checkpoint, so this graphics
-change has only compiled and passed XEX structure checks. Console rendering
-still needs direct verification.
+The dev.14 swap-texture path produced a black corrupted screen on the console.
+The dev.15 diagnostic renderer leaves NetSurf's HTML parsing and RAM layout
+intact, then downsamples the painted frame to 640 x 360 in 16 colours. It draws
+that frame with D3D `Clear` rectangles and `Present`, like the working menu,
+and skips NetSurf teardown when returning to the menu. This may render complex
+pages slowly and is not a final display pipeline. It compiles and passes XEX
+structure checks; console rendering and the shortcut still need direct tests.
 
 ## Report a Bug
 
