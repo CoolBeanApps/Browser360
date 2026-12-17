@@ -1,4 +1,4 @@
-Browser360 menu preview - native Xbox 360 browser
+Browser360 0.1.0-dev.2 Xbox 360 test build
 
 Install: copy this entire Browser360 folder to a writable USB drive and launch
 its default.xex using your homebrew launcher. Keep resources and blocklist.txt
@@ -9,9 +9,10 @@ Set the console clock correctly for HTTPS certificate validation.
 New startup screen: default.xex is a small independent renderer. D-pad changes
 the selection; A opens Start Browsing or Settings; B backs out of Settings.
 Start Browsing launches Browser360-Engine.xex from the same folder. The old
-browser engine is included unchanged. The newer menu source has a Browser360
-bug-report QR and anonymous GitHub release check, but those changes are not
-in this packaged XEX. No app account or API token is required.
+browser engine is included unchanged. Settings has a Browser360 bug-report QR
+and a separate anonymous GitHub release version check. The report sends only
+a short diagnostic text after you press A. The update screen does not download
+or install a new version yet. No app account or API token is required.
 
 This menu was cross-compiled and passed XEX structural checks, but it has not
 been tested on Xbox hardware. The first test is whether the menu renders and
@@ -38,7 +39,8 @@ initialization and recoverable errors are logged. Hard crashes, power loss, and
 faults before file initialization may leave incomplete or missing logs. Logs can
 include URLs and page content; inspect them before sharing.
 
-Validation: the integrated native XEX compiles and passes structural checks.
+Validation: both menu and engine XEX files pass structural checks. The menu
+compiled with the full Xbox SDK and its host navigation self-test passed.
 The actual frontend passed host-adapter tests for rendering, JavaScript DOM
 updates, image decoding, input, form POST, tabs, blocking and keyboard switching.
 The transport passed local HTTP/TLS and malformed-response tests with sanitizers.
