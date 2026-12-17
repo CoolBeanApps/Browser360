@@ -1,0 +1,152 @@
+--- a/engine/frontend/xbox_browser.c
++++ b/engine/frontend/xbox_browser.c
+@@ -49,7 +49,7 @@
+ 
+ struct gui_window {struct browser_window *bw;int sx,sy,loading,dirty,caret;char title[160],url[4096],status[256];};
+ static struct gui_window *tabs[TABS];static unsigned current;
+-static D3DDevice *device;static D3DTexture *textures[2];static unsigned texture_index;
++static D3DDevice *device;
+ static nsfb_t *surface;static uint32_t *page_pixels,*frame_pixels;static int stride;
+ static int px=640,py=300,editing,wheel=1,shift,symbols,keyrow,keycol,segment=-1;
+ static char edit[4096];static FILE *logfile;static CRITICAL_SECTION log_lock;
+@@ -145,9 +145,70 @@
+  text(0xffaab5c0,48,613,"Start: enter  Back: keyboard type  LB: delete  RB: space",98,2);
+  text(0xffaab5c0,48,649,"LT/RT: letters/symbols   R-stick click: shift   L-stick click: close",100,1);
+ }
++/* Diagnostic renderer: use the same back-buffer Clear/Present calls as the
++   working startup menu. The HTML engine still paints its full RAM surface;
++   this deliberately reduces it to a 640x360, 16-colour image. It is a
++   visible baseline, not a fast or colour-accurate browser renderer. */
++#define DISPLAY_W 640
++#define DISPLAY_H 480
++#define COLOURS 16
++#define RECT_BATCH 256
++static const uint32_t palette[COLOURS]={
++ 0xff000000,0xff242424,0xff494949,0xff6d6d6d,
++ 0xff929292,0xffb6b6b6,0xffdbdbdb,0xffffffff,
++ 0xff202d46,0xff3668b3,0xff65b9ff,0xff67d2db,
++ 0xff79daa6,0xffe66a6a,0xffffaa66,0xffffd66e
++};
++static unsigned char colour_lut[512];
++static D3DRECT batches[COLOURS][RECT_BATCH];
++static unsigned batch_count[COLOURS];
++static void init_colours(void)
++{
++ unsigned key,p;
++ for(key=0;key<512;key++){
++  int r=((key>>6)&7)*255/7,g=((key>>3)&7)*255/7,b=(key&7)*255/7;
++  unsigned best=0;unsigned best_distance=~0u;
++  for(p=0;p<COLOURS;p++){
++   int dr=r-(int)((palette[p]>>16)&255),dg=g-(int)((palette[p]>>8)&255),db=b-(int)(palette[p]&255);
++   unsigned distance=(unsigned)(dr*dr+dg*dg+db*db);
++   if(distance<best_distance){best=p;best_distance=distance;}
++  }
++  colour_lut[key]=(unsigned char)best;
++ }
++}
++static void flush_colour(unsigned c)
++{
++ if(batch_count[c]){
++  D3DDevice_Clear(device,batch_count[c],batches[c],D3DCLEAR_TARGET,palette[c],1.0f,0,FALSE);
++  batch_count[c]=0;
++ }
++}
++static void present_frame(void)
++{
++ int x,y;unsigned c;
++ D3DDevice_Clear(device,0,NULL,D3DCLEAR_TARGET,0xff000000,1.0f,0,FALSE);
++ for(y=0;y<360;y++){
++  const uint32_t *src=frame_pixels+(y*2)*W;
++  x=0;
++  while(x<DISPLAY_W){
++   int start=x;uint32_t sample=src[x*2];
++   unsigned key=(((sample&255)>>5)<<6)|((((sample>>8)&255)>>5)<<3)|(((sample>>16)&255)>>5);
++   c=colour_lut[key];x++;
++   while(x<DISPLAY_W){
++    sample=src[x*2];key=(((sample&255)>>5)<<6)|((((sample>>8)&255)>>5)<<3)|(((sample>>16)&255)>>5);
++    if(colour_lut[key]!=c)break;
++    x++;
++   }
++   {D3DRECT *r=&batches[c][batch_count[c]++];r->x1=start;r->x2=x;r->y1=y+60;r->y2=y+61;}
++   if(batch_count[c]==RECT_BATCH)flush_colour(c);
++  }
++ }
++ for(c=0;c<COLOURS;c++)flush_colour(c);
++ D3DDevice_Present(device);
++}
+ static void draw(void)
+ {
+- unsigned i;struct gui_window *g=tabs[current];D3DLOCKED_RECT lock;int x,y;
++ unsigned i;struct gui_window *g=tabs[current];int y;
+  if(g && g->dirty){struct rect clip={0,TOP,W,TOP+VH};struct redraw_context ctx={.interactive=true,.background_images=true,.plot=&fb_plotters};
+   if(browser_window_redraw_ready(g->bw))browser_window_redraw(g->bw,-g->sx,TOP-g->sy,&clip,&ctx);
+   else memset(page_pixels,255,(size_t)stride*H);g->dirty=0;
+@@ -164,28 +225,18 @@
+  text(0xffdce7f0,24,686,"A: click   Y: address   LB/RB: tabs   B: back/stop   X: reload   LT+RT+Start: menu",112,1);
+  if(editing)keyboard();
+  else{box(0xff000000,px-2,py-2,5,21);box(0xffffffff,px,py,2,17);box(0xff000000,px-2,py+7,15,5);box(0xffffffff,px,py+9,11,2);}
+- texture_index^=1;D3DTexture_BlockUntilNotBusy(textures[texture_index]);
+- D3DTexture_LockRect(textures[texture_index],0,&lock,NULL,0);
+- if(!lock.pBits || lock.Pitch<W*4){browser360_log("DISPLAY texture lock failed pitch=%d",lock.Pitch);quit=1;return;}
+- /* D3DFMT_LE_X8R8G8B8 expects bytes B,G,R,X on either CPU endian.
+-    The RAM surface stores numeric ABGR8888, so write the bytes explicitly. */
+- for(y=0;y<H;y++){unsigned char *dst=(unsigned char*)lock.pBits+y*lock.Pitch;for(x=0;x<W;x++){
+-  uint32_t abgr=frame_pixels[y*W+x];dst[x*4]=abgr>>16;dst[x*4+1]=abgr>>8;dst[x*4+2]=abgr;dst[x*4+3]=255;
+- }}
+- D3DTexture_UnlockRect(textures[texture_index],0);D3DDevice_Swap(device,(D3DBaseTexture*)textures[texture_index],NULL);
++ present_frame();
+ }
+ static int graphics(void)
+ {
+- D3DPRESENT_PARAMETERS pp;unsigned i;memset(&pp,0,sizeof pp);pp.BackBufferWidth=W;pp.BackBufferHeight=H;pp.BackBufferFormat=D3DFMT_A8R8G8B8;
+- pp.FrontBufferFormat=D3DFMT_LE_X8R8G8B8;pp.DisableAutoFrontBuffer=TRUE;
++ D3DPRESENT_PARAMETERS pp;memset(&pp,0,sizeof pp);pp.BackBufferWidth=DISPLAY_W;pp.BackBufferHeight=DISPLAY_H;pp.BackBufferFormat=D3DFMT_A8R8G8B8;
+  pp.BackBufferCount=1;pp.MultiSampleType=D3DMULTISAMPLE_NONE;pp.SwapEffect=D3DSWAPEFFECT_DISCARD;pp.PresentationInterval=D3DPRESENT_INTERVAL_ONE;
+  if(Direct3D_CreateDevice(0,D3DDEVTYPE_HAL,NULL,D3DCREATE_HARDWARE_VERTEXPROCESSING,&pp,&device)<0)return 0;
+- for(i=0;i<2;i++){textures[i]=(D3DTexture*)D3DDevice_CreateTexture(W,H,1,1,0,D3DFMT_LE_X8R8G8B8,D3DPOOL_DEFAULT,D3DRTYPE_TEXTURE);if(!textures[i])return 0;}
+  if(nsfb_type_from_name("ram")==NSFB_SURFACE_NONE)nsfb_xbox_register_ram();
+  surface=framebuffer_initialise("ram",W,H,32);if(!surface)return 0;
+  /* Numeric ABGR pixels on both CPU architectures; native plotters match this. */
+  if(nsfb_set_geometry(surface,W,H,NSFB_FMT_ABGR8888)!=0)return 0;
+- nsfb_get_buffer(surface,(unsigned char**)&page_pixels,&stride);frame_pixels=malloc(W*H*4);
++ nsfb_get_buffer(surface,(unsigned char**)&page_pixels,&stride);frame_pixels=malloc(W*H*4);init_colours();
+  return frame_pixels && fb_font_init();
+ }
+ int main(void)
+@@ -215,8 +266,16 @@
+  while(!quit){XINPUT_STATE pad;WORD b=0,pressed;DWORD now=GetTickCount();int move;struct gui_window *g=tabs[current];
+   run_tasks();{fd_set rd,wr,er;int maxfd;fetch_fdset(&rd,&wr,&er,&maxfd);}memset(&pad,0,sizeof pad);if(XInputGetState(0,&pad)==ERROR_SUCCESS)b=pad.Gamepad.wButtons;
+   if(!b)fresh=1;pressed=fresh?(WORD)(b&~previous):0;move=pressed||now-repeat>160;if(move)repeat=now;
+-  if((pressed&XINPUT_GAMEPAD_START)&&pad.Gamepad.bLeftTrigger>160&&pad.Gamepad.bRightTrigger>160)break;
+-  if(fresh&&(b&XINPUT_GAMEPAD_BACK)&&(b&XINPUT_GAMEPAD_START))break;
++  if(((pressed&XINPUT_GAMEPAD_START)&&pad.Gamepad.bLeftTrigger>160&&pad.Gamepad.bRightTrigger>160)
++     ||(fresh&&(b&XINPUT_GAMEPAD_BACK)&&(b&XINPUT_GAMEPAD_START))){
++   browser360_log("EXIT launching startup menu");
++   /* A title launch replaces this process. Skip the full NetSurf teardown,
++      which ran just before the reported return-to-menu crash. */
++   XLaunchNewImage("game:\\default.xex",0);
++   browser360_log("EXIT menu launch returned; falling back to dashboard");
++   HalReturnToFirmware(1);
++   return 1;
++  }
+   if(editing){
+    if(pressed&XINPUT_GAMEPAD_LEFT_THUMB)editing=0;
+    else if(pressed&XINPUT_GAMEPAD_BACK)wheel=!wheel;
+@@ -249,15 +308,7 @@
+    }
+    if(py>=TOP&&py<TOP+VH)browser_window_mouse_track(g->bw,0,px+g->sx,py-TOP+g->sy);
+   }
+-  /* Swap can return before the front buffer stops scanning. Reusing one of
+-     only two CPU-written textures every 5 ms can tear the displayed frame.
+-     At 30 fps, each texture rests for at least one complete display interval. */
+-  previous=b;draw();Sleep(33);
++  previous=b;draw();Sleep(66);
+  }
+- browser360_log("EXIT requested");for(i=0;i<TABS;i++)if(tabs[i])browser_window_destroy(tabs[i]->bw);
+- netsurf_exit();b360_net_cleanup();browser360_log("EXIT complete");if(logfile)fclose(logfile);
+-#ifndef B360_HOST_PREVIEW
+- XLaunchNewImage("game:\\default.xex",0);
+-#endif
+- HalReturnToFirmware(1);return 0;
++ return 0;
+ }
