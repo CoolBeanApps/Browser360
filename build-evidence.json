@@ -10,7 +10,7 @@
     "sha256": "a7125644c6cdd55bc988aac10d59032f13b7f3186cdb260ac4d1ec76ca4b1a4c",
     "structural_check": "PASS",
     "console_execution": "not tested",
-    "one_file_bootstrap": "embedded complete dev.5 bundle; host install passed; console not tested"
+    "one_file_bootstrap": "dev.5 release asset; host install passed; console not tested"
   },
   "updater_xex": {
     "bytes": 724992,
@@ -27,7 +27,7 @@
     "console_execution": "not tested",
     "bug_report_upload": "compiled; not tested on console",
     "github_release_check": "compiled; not tested on console",
-    "automatic_update_install": "range retry and internal system layout compiled; console not tested"
+    "automatic_update_install": "host dev.5 to dev.6 package install passed; actual console HTTPS and restart untested"
   },
   "host_frontend": "PASS: HTML/CSS/JS/DOM, PNG/JPEG/GIF, controller forms, tabs, keyboards, domain blocking",
   "transport": "PASS: HTTP, TLS certificate/hostname checks, compression, malformed responses, ASAN/UBSAN",

@@ -1,4 +1,4 @@
-Browser360 0.1.0-dev.5 one-file Xbox 360 update test build
+Browser360 0.1.0-dev.6 GitHub update test build
 
 Install: copy only default.xex into a fresh writable folder on your USB drive
 and launch it using your homebrew launcher. On first launch it extracts the
