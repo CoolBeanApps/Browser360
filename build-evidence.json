@@ -1,9 +1,34 @@
 {
   "browser_xex": {
     "bytes": 6103040,
-    "sha256": "d5cae05912ab9bf7a1dbdf53ac888f702f799ac6d57de75fea03701ac01b96b2",
+    "sha256": "53188eb0ae880231cb7f9ae6f73e6b09cf9e167f12c3a2e81703efa4636fd1b0",
     "structural_check": "PASS",
+    "console_execution": "not tested",
+    "return_to_menu": "Back+Start launches internal menu; native link and XEX structural check passed; console untested"
+  },
+  "launcher_xex": {
+    "bytes": 12001280,
+    "sha256": "a7125644c6cdd55bc988aac10d59032f13b7f3186cdb260ac4d1ec76ca4b1a4c",
+    "structural_check": "PASS",
+    "console_execution": "not tested",
+    "one_file_bootstrap": "dev.5 release asset; host install passed; console not tested"
+  },
+  "updater_xex": {
+    "bytes": 724992,
+    "sha256": "8d02176a08812c4593c468fdbb803786edb2fe8df1fc04e0d20bbfee0e6ca017",
+    "structural_check": "PASS",
+    "host_transaction_tests": "PASS: install, digest rejection, rollback",
     "console_execution": "not tested"
+  },
+  "menu_xex": {
+    "bytes": 1249280,
+    "sha256": "9ffbf8896172386cda344f8427398068e9632c46229fbbbe7ee4176fcf7708d0",
+    "structural_check": "PASS",
+    "host_navigation_selftest": "PASS",
+    "console_execution": "not tested",
+    "bug_report_upload": "compiled; not tested on console",
+    "github_release_check": "compiled; not tested on console",
+    "automatic_update_install": "host dev.5 to dev.7 package install passed; Xbox HTTPS and restart untested"
   },
   "host_frontend": "PASS: HTML/CSS/JS/DOM, PNG/JPEG/GIF, controller forms, tabs, keyboards, domain blocking",
   "transport": "PASS: HTTP, TLS certificate/hostname checks, compression, malformed responses, ASAN/UBSAN",

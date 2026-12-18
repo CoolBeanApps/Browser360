@@ -1,0 +1,95 @@
+--- a/engine/frontend/xbox_browser.c
++++ b/engine/frontend/xbox_browser.c
+@@ -86,9 +86,9 @@
+ static nserror dimensions(struct gui_window *g,int *w,int *h){(void)g;*w=W;*h=VH;return NSERROR_OK;}
+ static nserror event(struct gui_window *g,enum gui_window_event e)
+ {if(e==GW_EVENT_START_THROBBER)g->loading=1;if(e==GW_EVENT_STOP_THROBBER)g->loading=0;if(e==GW_EVENT_REMOVE_CARET)g->caret=0;g->dirty=1;return NSERROR_OK;}
+-static void title(struct gui_window *g,const char *s){snprintf(g->title,sizeof g->title,"%s",s);}
+-static void status(struct gui_window *g,const char *s){snprintf(g->status,sizeof g->status,"%s",s?s:"");}
+-static nserror set_url(struct gui_window *g,nsurl *url){snprintf(g->url,sizeof g->url,"%s",nsurl_access(url));return NSERROR_OK;}
++static void title(struct gui_window *g,const char *s){snprintf(g->title,sizeof g->title,"%s",s);g->dirty=1;}
++static void status(struct gui_window *g,const char *s){snprintf(g->status,sizeof g->status,"%s",s?s:"");g->dirty=1;}
++static nserror set_url(struct gui_window *g,nsurl *url){snprintf(g->url,sizeof g->url,"%s",nsurl_access(url));g->dirty=1;return NSERROR_OK;}
+ static void caret(struct gui_window *g,int x,int y,int height,const struct rect *clip)
+ {(void)x;(void)y;(void)height;(void)clip;g->caret=1;}
+ static void console_log(struct gui_window *g,browser_window_console_source src,const char *msg,size_t n,browser_window_console_flags flags)
+@@ -110,7 +110,7 @@
+ static nserror release_data(const uint8_t *p){free((void*)p);return NSERROR_OK;}
+ static struct gui_fetch_table fetch_table={.filetype=filetype,.get_resource_data=resource_data,.release_resource_data=release_data};
+ static nserror defaults(struct nsoption_s *opts)
+-{(void)opts;nsoption_set_bool(enable_javascript,true);nsoption_set_bool(core_select_menu,true);nsoption_set_bool(block_advertisements,true);nsoption_set_int(font_size,180);nsoption_set_int(max_fetchers,3);nsoption_set_int(max_fetchers_per_host,2);return NSERROR_OK;}
++{(void)opts;nsoption_set_bool(enable_javascript,true);nsoption_set_bool(animate_images,false);nsoption_set_bool(core_select_menu,true);nsoption_set_bool(block_advertisements,true);nsoption_set_int(font_size,180);nsoption_set_int(max_fetchers,3);nsoption_set_int(max_fetchers_per_host,2);return NSERROR_OK;}
+ static bool log_ready(FILE *f){setbuf(f,NULL);return true;}
+ static void navigate(const char *input)
+ {
+@@ -162,6 +162,7 @@
+ static unsigned char colour_lut[512];
+ static D3DRECT batches[COLOURS][RECT_BATCH];
+ static unsigned batch_count[COLOURS];
++static unsigned frame_clears,frame_rects;
+ static void init_colours(void)
+ {
+  unsigned key,p;
+@@ -179,6 +180,7 @@
+ static void flush_colour(unsigned c)
+ {
+  if(batch_count[c]){
++  frame_clears++;frame_rects+=batch_count[c];
+   D3DDevice_Clear(device,batch_count[c],batches[c],D3DCLEAR_TARGET,palette[c],1.0f,0,FALSE);
+   batch_count[c]=0;
+  }
+@@ -186,6 +188,7 @@
+ static void present_frame(void)
+ {
+  int x,y;unsigned c;
++ frame_clears=frame_rects=0;
+  D3DDevice_Clear(device,0,NULL,D3DCLEAR_TARGET,0xff000000,1.0f,0,FALSE);
+  for(y=0;y<360;y++){
+   const uint32_t *src=frame_pixels+(y*2)*W;
+@@ -242,7 +245,7 @@
+ int main(void)
+ {
+  struct netsurf_table table={.misc=&misc,.window=&windows,.fetch=&fetch_table};
+- char error[256];unsigned i;WORD previous=0;DWORD repeat=0;int fresh=0;int argc=2;char *argv[]={"Browser360","-v",NULL};
++ char error[256];unsigned i;WORD previous=0;DWORD repeat=0,last_frame=0,last_metrics=0;int fresh=0;int argc=2;char *argv[]={"Browser360","-v",NULL};
+  InitializeCriticalSection(&log_lock);logfile=fopen("game:\\browser360.log","w");browser360_log("Browser360 0.2 integrated NetSurf starting");
+  freopen("game:\\engine.log","w",stderr);table.bitmap=framebuffer_bitmap_table;table.layout=framebuffer_layout_table;
+  if(netsurf_register(&table)!=NSERROR_OK){browser360_log("INIT registration failed");return 1;}
+@@ -268,9 +271,14 @@
+   if(!b)fresh=1;pressed=fresh?(WORD)(b&~previous):0;move=pressed||now-repeat>160;if(move)repeat=now;
+   if(((pressed&XINPUT_GAMEPAD_START)&&pad.Gamepad.bLeftTrigger>160&&pad.Gamepad.bRightTrigger>160)
+      ||(fresh&&(b&XINPUT_GAMEPAD_BACK)&&(b&XINPUT_GAMEPAD_START))){
+-   browser360_log("EXIT launching startup menu");
+-   /* A title launch replaces this process. Skip the full NetSurf teardown,
+-      which ran just before the reported return-to-menu crash. */
++   FILE *menu_file;
++   browser360_log("EXIT shortcut received");
++   menu_file=fopen("game:\\default.xex","rb");
++   if(!menu_file){browser360_log("EXIT menu file missing");if(g){snprintf(g->status,sizeof g->status,"Startup menu file missing");g->dirty=1;}previous=b;continue;}
++   fclose(menu_file);
++   browser360_log("EXIT menu file found; waiting for GPU");
++   D3DDevice_BlockUntilIdle(device);
++   browser360_log("EXIT GPU idle; launching startup menu");
+    XLaunchNewImage("game:\\default.xex",0);
+    browser360_log("EXIT menu launch returned; falling back to dashboard");
+    HalReturnToFirmware(1);
+@@ -306,9 +314,17 @@
+     else if(py<TOP){if(px<65)browser_window_history_back(g->bw,false);else if(px<115)browser_window_history_forward(g->bw,false);else if(px<170)browser_window_reload(g->bw,false);else{snprintf(edit,sizeof edit,"%s",g->url);editing=1;}}
+     else if(py<TOP+VH){browser_window_mouse_click(g->bw,BROWSER_MOUSE_PRESS_1,px+g->sx,py-TOP+g->sy);browser_window_mouse_click(g->bw,BROWSER_MOUSE_CLICK_1,px+g->sx,py-TOP+g->sy);if(g->caret){edit[0]=0;editing=2;}}
+    }
+-   if(py>=TOP&&py<TOP+VH)browser_window_mouse_track(g->bw,0,px+g->sx,py-TOP+g->sy);
++   if((pressed||abs(pad.Gamepad.sThumbLX)>9000||abs(pad.Gamepad.sThumbLY)>9000)
++      && py>=TOP&&py<TOP+VH)browser_window_mouse_track(g->bw,0,px+g->sx,py-TOP+g->sy);
+   }
+-  previous=b;draw();Sleep(66);
++  previous=b;
++  if((DWORD)(now-last_frame)>=100 && (g&&g->dirty || pressed || editing ||
++      abs(pad.Gamepad.sThumbLX)>9000 || abs(pad.Gamepad.sThumbLY)>9000 ||
++      abs(pad.Gamepad.sThumbRY)>9000 || (DWORD)(now-last_frame)>5000)){
++   DWORD began=GetTickCount();draw();last_frame=GetTickCount();
++   if((DWORD)(last_frame-last_metrics)>5000){browser360_log("DISPLAY frame_ms=%lu clear_calls=%u rectangles=%u",(unsigned long)(last_frame-began),frame_clears,frame_rects);last_metrics=last_frame;}
++  }
++  Sleep(40);
+  }
+  return 0;
+ }

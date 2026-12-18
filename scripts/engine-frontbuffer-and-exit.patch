@@ -1,0 +1,71 @@
+--- a/engine/frontend/xbox_browser.c
++++ b/engine/frontend/xbox_browser.c
+@@ -161,21 +161,26 @@
+  box(0xffe8edf2,176,55,1084,32);text(0xff182431,188,60,g?g->url:"",87,2);
+  text(0xffb6c2ce,24,662,g?g->status:"No tab",100,1);
+  {char info[80];snprintf(info,sizeof info,"Blocking %s: %u | R3: toggle",browser360_blocking?"ON":"OFF",browser360_blocked);text(0xff79daa6,860,662,info,62,1);}
+- text(0xffdce7f0,24,686,"A: click   Y: address   LB/RB: tabs   B: back/stop   X: reload   R-stick: scroll",102,1);
++ text(0xffdce7f0,24,686,"A: click   Y: address   LB/RB: tabs   B: back/stop   X: reload   LT+RT+Start: menu",112,1);
+  if(editing)keyboard();
+  else{box(0xff000000,px-2,py-2,5,21);box(0xffffffff,px,py,2,17);box(0xff000000,px-2,py+7,15,5);box(0xffffffff,px,py+9,11,2);}
+  texture_index^=1;D3DTexture_BlockUntilNotBusy(textures[texture_index]);
+  D3DTexture_LockRect(textures[texture_index],0,&lock,NULL,0);
+- if(!lock.pBits){browser360_log("DISPLAY texture lock failed");quit=1;return;}
+- for(y=0;y<H;y++){uint32_t *dst=(uint32_t*)((unsigned char*)lock.pBits+y*lock.Pitch);for(x=0;x<W;x++)dst[x]=pixel(frame_pixels[y*W+x])|0xff000000;}
++ if(!lock.pBits || lock.Pitch<W*4){browser360_log("DISPLAY texture lock failed pitch=%d",lock.Pitch);quit=1;return;}
++ /* D3DFMT_LE_X8R8G8B8 expects bytes B,G,R,X on either CPU endian.
++    The RAM surface stores numeric ABGR8888, so write the bytes explicitly. */
++ for(y=0;y<H;y++){unsigned char *dst=(unsigned char*)lock.pBits+y*lock.Pitch;for(x=0;x<W;x++){
++  uint32_t abgr=frame_pixels[y*W+x];dst[x*4]=abgr>>16;dst[x*4+1]=abgr>>8;dst[x*4+2]=abgr;dst[x*4+3]=255;
++ }}
+  D3DTexture_UnlockRect(textures[texture_index],0);D3DDevice_Swap(device,(D3DBaseTexture*)textures[texture_index],NULL);
+ }
+ static int graphics(void)
+ {
+  D3DPRESENT_PARAMETERS pp;unsigned i;memset(&pp,0,sizeof pp);pp.BackBufferWidth=W;pp.BackBufferHeight=H;pp.BackBufferFormat=D3DFMT_A8R8G8B8;
++ pp.FrontBufferFormat=D3DFMT_LE_X8R8G8B8;pp.DisableAutoFrontBuffer=TRUE;
+  pp.BackBufferCount=1;pp.MultiSampleType=D3DMULTISAMPLE_NONE;pp.SwapEffect=D3DSWAPEFFECT_DISCARD;pp.PresentationInterval=D3DPRESENT_INTERVAL_ONE;
+  if(Direct3D_CreateDevice(0,D3DDEVTYPE_HAL,NULL,D3DCREATE_HARDWARE_VERTEXPROCESSING,&pp,&device)<0)return 0;
+- for(i=0;i<2;i++){textures[i]=(D3DTexture*)D3DDevice_CreateTexture(W,H,1,1,0,D3DFMT_LIN_A8R8G8B8,D3DPOOL_DEFAULT,D3DRTYPE_TEXTURE);if(!textures[i])return 0;}
++ for(i=0;i<2;i++){textures[i]=(D3DTexture*)D3DDevice_CreateTexture(W,H,1,1,0,D3DFMT_LE_X8R8G8B8,D3DPOOL_DEFAULT,D3DRTYPE_TEXTURE);if(!textures[i])return 0;}
+  if(nsfb_type_from_name("ram")==NSFB_SURFACE_NONE)nsfb_xbox_register_ram();
+  surface=framebuffer_initialise("ram",W,H,32);if(!surface)return 0;
+  /* Numeric ABGR pixels on both CPU architectures; native plotters match this. */
+@@ -210,6 +215,7 @@
+  while(!quit){XINPUT_STATE pad;WORD b=0,pressed;DWORD now=GetTickCount();int move;struct gui_window *g=tabs[current];
+   run_tasks();{fd_set rd,wr,er;int maxfd;fetch_fdset(&rd,&wr,&er,&maxfd);}memset(&pad,0,sizeof pad);if(XInputGetState(0,&pad)==ERROR_SUCCESS)b=pad.Gamepad.wButtons;
+   if(!b)fresh=1;pressed=fresh?(WORD)(b&~previous):0;move=pressed||now-repeat>160;if(move)repeat=now;
++  if((pressed&XINPUT_GAMEPAD_START)&&pad.Gamepad.bLeftTrigger>160&&pad.Gamepad.bRightTrigger>160)break;
+   if(fresh&&(b&XINPUT_GAMEPAD_BACK)&&(b&XINPUT_GAMEPAD_START))break;
+   if(editing){
+    if(pressed&XINPUT_GAMEPAD_LEFT_THUMB)editing=0;
+--- a/engine/frontend/host_platform.h
++++ b/engine/frontend/host_platform.h
+@@ -46,9 +46,9 @@
+ typedef struct {unsigned w,h;uint32_t *pixels;} D3DTexture;
+ typedef D3DTexture D3DBaseTexture;
+ typedef struct {int Pitch;void *pBits;} D3DLOCKED_RECT;
+-typedef struct {unsigned BackBufferWidth,BackBufferHeight,BackBufferFormat,BackBufferCount,MultiSampleType,SwapEffect,PresentationInterval;} D3DPRESENT_PARAMETERS;
++typedef struct {unsigned BackBufferWidth,BackBufferHeight,BackBufferFormat,FrontBufferFormat,DisableAutoFrontBuffer,BackBufferCount,MultiSampleType,SwapEffect,PresentationInterval;} D3DPRESENT_PARAMETERS;
+ #define D3DFMT_A8R8G8B8 1
+-#define D3DFMT_LIN_A8R8G8B8 2
++#define D3DFMT_LE_X8R8G8B8 2
+ #define D3DMULTISAMPLE_NONE 0
+ #define D3DSWAPEFFECT_DISCARD 1
+ #define D3DPRESENT_INTERVAL_ONE 1
+--- a/engine/frontend/host_platform.c
++++ b/engine/frontend/host_platform.c
+@@ -25,10 +25,10 @@
+   if(frames==47)s->Gamepad.wButtons=XINPUT_GAMEPAD_START;
+   if(frames==65)s->Gamepad.wButtons=XINPUT_GAMEPAD_RIGHT_SHOULDER;
+  }else{if(frames==50)s->Gamepad.wButtons=XINPUT_GAMEPAD_Y;if(frames==70)s->Gamepad.wButtons=XINPUT_GAMEPAD_BACK;}
+- if(frames>=90)s->Gamepad.wButtons=XINPUT_GAMEPAD_BACK|XINPUT_GAMEPAD_START;return 0;}
+-int Direct3D_CreateDevice(int a,int b,void*c,int d,D3DPRESENT_PARAMETERS*p,D3DDevice **out){static D3DDevice device;(void)a;(void)b;(void)c;(void)d;(void)p;*out=&device;return 0;}
++ if(frames>=90){s->Gamepad.wButtons=XINPUT_GAMEPAD_START;s->Gamepad.bLeftTrigger=200;s->Gamepad.bRightTrigger=200;}return 0;}
++int Direct3D_CreateDevice(int a,int b,void*c,int d,D3DPRESENT_PARAMETERS*p,D3DDevice **out){static D3DDevice device;(void)a;(void)b;(void)c;(void)d;if(p->FrontBufferFormat!=D3DFMT_LE_X8R8G8B8||!p->DisableAutoFrontBuffer)abort();*out=&device;return 0;}
+ D3DBaseTexture *D3DDevice_CreateTexture(unsigned w,unsigned h,unsigned d,unsigned levels,DWORD usage,unsigned format,unsigned pool,unsigned type)
+-{D3DTexture *t=calloc(1,sizeof(*t));(void)d;(void)levels;(void)usage;(void)format;(void)pool;(void)type;if(t){t->w=w;t->h=h;t->pixels=calloc((size_t)w*h,4);}return t;}
++{D3DTexture *t=calloc(1,sizeof(*t));(void)d;(void)levels;(void)usage;(void)pool;(void)type;if(format!=D3DFMT_LE_X8R8G8B8)abort();if(t){t->w=w;t->h=h;t->pixels=calloc((size_t)w*h,4);}return t;}
+ void D3DTexture_BlockUntilNotBusy(D3DTexture *t){(void)t;}
+ void D3DTexture_LockRect(D3DTexture *t,unsigned level,D3DLOCKED_RECT *r,void *rect,DWORD flags){(void)level;(void)rect;(void)flags;r->pBits=t->pixels;r->Pitch=t->w*4;}
+ void D3DTexture_UnlockRect(D3DTexture *t,unsigned level){(void)t;(void)level;}

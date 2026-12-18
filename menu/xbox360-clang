@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Experimental compile/link driver for native Xbox 360 configure checks."""
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import struct
+import sys
+import tempfile
+
+
+def fail(message):
+    raise SystemExit("xbox360-clang: " + message)
+
+
+def expand(args, seen=()):
+    result = []
+    for arg in args:
+        if arg.startswith("@"):
+            path = Path(arg[1:]).resolve()
+            if path in seen or len(seen) >= 16:
+                fail("recursive response file: " + str(path))
+            result.extend(expand(shlex.split(path.read_text()), seen + (path,)))
+        else:
+            result.append(arg)
+    return result
+
+
+def run(args, **kwargs):
+    result = subprocess.run([str(x) for x in args], **kwargs)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+
+
+def emit_code(base, args, llc):
+    if any(Path(arg).suffix in {".s", ".S"} for arg in args) or any(
+        args[index:index + 2] == ["-x", language]
+        for index in range(len(args))
+        for language in ("assembler", "assembler-with-cpp")
+    ):
+        run(base + args)
+        return
+    frontend, sources = [], []
+    output = None
+    takes_value = {"-x", "-I", "-isystem", "-iquote", "-idirafter", "-include",
+                   "-imacros", "-D", "-U", "-Xclang", "-MF", "-MT", "-MQ",
+                   "--target", "-target", "-isysroot", "--sysroot"}
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        index += 1
+        if arg in {"-c", "-S"}:
+            continue
+        if arg == "-o" or arg in takes_value:
+            if index == len(args):
+                fail("missing value for " + arg)
+            value = args[index]
+            index += 1
+            if arg == "-o":
+                output = value
+            else:
+                frontend += [arg, value]
+        elif arg.startswith("-o"):
+            output = arg[2:]
+        else:
+            frontend.append(arg)
+            if not arg.startswith("-") or arg == "-":
+                sources.append(arg)
+    if len(sources) != 1:
+        fail("the native backend currently requires one source per compile command")
+    assembly = "-S" in args
+    if output is None:
+        if sources[0] == "-":
+            fail("stdin compilation requires an explicit output")
+        output = str(Path(sources[0]).with_suffix(".s" if assembly else ".o").name)
+    if any(arg in args for arg in ("-MD", "-MMD")):
+        if "-MF" not in args:
+            frontend += ["-MF", str(Path(output).with_suffix(".d"))]
+        if "-MT" not in args and "-MQ" not in args:
+            frontend += ["-MT", output]
+    optimization = "0" if "-O0" in args else "2"
+    relocation = "pic" if any(arg in args for arg in ("-fPIC", "-fpic", "-fPIE", "-fpie")) else "static"
+    with tempfile.TemporaryDirectory(prefix="browser360-codegen-") as work:
+        bitcode = Path(work) / "input.bc"
+        native = Path(work) / ("output.s" if assembly else "output.o")
+        run(base + frontend + ["-emit-llvm", "-c", "-o", bitcode])
+        run([llc, "-mtriple=powerpc-unknown-none-elf", "-mattr=+xenon-abi",
+             "-verify-machineinstrs", "-O=" + optimization,
+             "-relocation-model=" + relocation,
+             "-filetype=" + ("asm" if assembly else "obj"), bitcode, "-o", native])
+        if not assembly:
+            check_object(native.read_bytes(), str(native))
+        if output == "-":
+            sys.stdout.buffer.write(native.read_bytes())
+        else:
+            with native.open("rb") as source, open(output, "wb") as destination:
+                shutil.copyfileobj(source, destination)
+
+
+def check_object(data, name):
+    if data.startswith(b"!<arch>\n"):
+        position = 8
+        while position < len(data):
+            header = data[position:position + 60]
+            if len(header) != 60 or header[58:] != b"`\n":
+                fail("malformed archive: " + name)
+            size = int(header[48:58])
+            if size < 0 or position + 60 + size > len(data):
+                fail("malformed archive member size: " + name)
+            member = data[position + 60:position + 60 + size]
+            if header.startswith(b"#1/"):
+                member = member[int(header[3:16]):]
+            if member.startswith(b"\x7fELF"):
+                check_object(member, name + ":" + header[:16].decode(errors="replace"))
+            position += 60 + size + size % 2
+        return
+    if len(data) < 52 or data[:6] != b"\x7fELF\x01\x02" or struct.unpack_from(">H", data, 18)[0] != 20:
+        fail("expected a 32-bit big-endian PowerPC ELF object: " + name)
+    offset = struct.unpack_from(">I", data, 32)[0]
+    entry_size, count = struct.unpack_from(">HH", data, 46)
+    if not count or entry_size < 40 or offset + entry_size * count > len(data):
+        fail("unsupported or malformed ELF section table: " + name)
+    for index in range(count):
+        if struct.unpack_from(">I", data, offset + index * entry_size + 8)[0] & 0x400:
+            fail("ELF thread-local storage has no Xbox runtime implementation: " + name)
+
+
+def main():
+    llvm = Path(os.environ["BROWSER360_LLVM"]).resolve()
+    oxdk = Path(os.environ["BROWSER360_OXDK"]).resolve()
+    xdk = Path(os.environ["XDK_DIR"]).resolve()
+    clang = llvm / "bin/clang"
+    llc = Path(os.environ.get("BROWSER360_LLC", str(llvm / "bin/llc")))
+    cxx = Path(sys.argv[0]).name.endswith("++")
+    args = expand(sys.argv[1:])
+    permitted_targets = {"powerpc-unknown-elf", "powerpc-unknown-none-elf"}
+    for index, arg in enumerate(args):
+        if arg.startswith("-flto") or arg == "-fno-integrated-as":
+            fail("unsupported native compilation mode: " + arg)
+        if arg in {"-m64", "-mlittle-endian", "-mlittle"}:
+            fail("Xbox 360 requires the 32-bit big-endian ABI")
+        if arg.startswith("--target=") and arg.split("=", 1)[1] not in permitted_targets:
+            fail("unsupported target: " + arg)
+        if arg in {"--target", "-target"} and (index + 1 == len(args) or args[index + 1] not in permitted_targets):
+            fail("unsupported target argument")
+    base = [clang, "--target=powerpc-unknown-none-elf", "-Xclang",
+            "-target-feature", "-Xclang", "+xenon-abi", "-ffreestanding",
+            "-fno-builtin", "-fms-extensions", "-fms-compatibility",
+            "-fms-compatibility-version=14", "-fshort-wchar", "-fno-autolink",
+            "-nostdinc", "-isystem", llvm / "lib/clang/22/include", "-Wno-invalid-token-paste",
+            "-D_WIN32", "-D_M_PPCBE", "-D_M_PPC", "-D_PPC_", "-D_XBOX",
+            "-D_XENON", "-DXBOX", "-D_MSC_VER=1400", "-D_MSC_FULL_VER=140050727",
+            "-D_SIZE_T_DEFINED", "-D_W64=", "-I", oxdk / "xbox360/oxdk360/header-shim",
+            "-I", xdk / "include/xbox", "-I", xdk / "TechPreview/Jul12Compiler/include/xbox"]
+    if cxx:
+        base += ["--driver-mode=g++", "-fno-exceptions", "-D_XM_NO_INTRINSICS_"]
+    queries = {"-E", "-M", "-MM", "-fsyntax-only", "--version",
+               "-dumpmachine", "-dumpversion", "-###"}
+    if not args or queries.intersection(args) or "-emit-llvm" in args or any(a.startswith("-print-") for a in args):
+        run(base + args)
+        return
+    if "-c" in args or "-S" in args:
+        emit_code(base, args, llc)
+        return
+
+    frontend, inputs, linker = [], [], []
+    libraries = ["xapilib", "libcMT"]
+    output = "a.out"
+    takes_value = {"-x", "-I", "-isystem", "-iquote", "-idirafter", "-include",
+                   "-imacros", "-D", "-U", "-Xclang", "-MF", "-MT", "-MQ",
+                   "--target", "-target", "-isysroot", "--sysroot"}
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg in {"-o", "-Xlinker"} or arg in takes_value:
+            if i == len(args):
+                fail("missing value for " + arg)
+            value = args[i]
+            i += 1
+            if arg == "-o":
+                output = value
+            elif arg == "-Xlinker":
+                linker.append(value)
+            else:
+                frontend += [arg, value]
+        elif arg.startswith("-o"):
+            output = arg[2:]
+        elif arg.startswith("-Wl,"):
+            linker += arg[4:].split(",")
+        elif arg.startswith("-fuse-ld="):
+            if arg != "-fuse-ld=lld":
+                fail("only the native LLD/XEX link path is implemented")
+        elif arg in {"-shared", "-pie", "-static", "-nostdlib", "-nostartfiles",
+                     "-nodefaultlibs", "-pthread", "-r", "-s"} or arg.startswith("-L"):
+            fail("unsupported native link option: " + arg)
+        elif arg.startswith("-l"):
+            name = arg[2:]
+            if name not in {"c", "m"}:
+                if not (xdk / "lib/xbox" / (name + ".lib")).is_file():
+                    fail("target library is unavailable: " + name)
+                libraries.append(name)
+        elif arg.startswith("-") and arg != "-":
+            frontend.append(arg)
+        else:
+            inputs.append(arg)
+
+    for arg in expand(linker):
+        if arg in {"--version", "-v"}:
+            run([llvm / "bin/ld.lld", "--version"])
+            return
+    ldargs = []
+    for arg in expand(linker):
+        if arg in {"-O0", "-O1", "-O2", "-O3", "--gc-sections",
+                   "--no-gc-sections", "--fatal-warnings", "--trace"}:
+            ldargs.append(arg)
+        elif not arg.startswith("-"):
+            inputs.append(arg)
+        else:
+            fail("unsupported native linker option: " + arg)
+    if not inputs:
+        fail("no link inputs")
+
+    env = dict(os.environ, OXDK360_LLVM=str(llvm), LLVM_PREFIX=str(llvm),
+               LLD=str(llvm / "bin/ld.lld"))
+    with tempfile.TemporaryDirectory(prefix="browser360-link-") as work:
+        work = Path(work)
+        objects = []
+        for index, source in enumerate(inputs):
+            if Path(source).suffix in {".o", ".a", ".obj"}:
+                objects.append(str(Path(source).resolve()))
+            else:
+                obj = work / f"input-{index}.o"
+                emit_code(base, frontend + ["-c", source, "-o", str(obj)], llc)
+                objects.append(str(obj))
+        builtins = work / "builtins.o"
+        emit_code([clang, "--target=powerpc-unknown-none-elf", "-Xclang", "-target-feature",
+                   "-Xclang", "+xenon-abi", "-ffreestanding"],
+                  ["-O2", "-c", str(oxdk / "xbox360/oxdk360/builtins/builtins.c"),
+                   "-o", str(builtins)], llc)
+        objects.append(str(builtins))
+        for obj in objects:
+            check_object(Path(obj).read_bytes(), obj)
+            if Path(obj).suffix == ".o" and Path(obj).parent == work:
+                run([llvm / "bin/llvm-objcopy", "--remove-section=.deplibs", obj])
+        generated = work / "result.xex"
+        command = [sys.executable, oxdk / "xbox360/tools/oxdklink/oxdklink.py", *objects,
+                   "-T", oxdk / "xbox360/oxdk360/title.ld", "--xdk", xdk,
+                   "--libs", ",".join(dict.fromkeys(libraries)), "-o", generated]
+        command += ["--link-arg=" + arg for arg in ldargs]
+        run(command, env=env)
+        run([sys.executable, oxdk / "xbox360/tools/xexutil/xexcheck.py", generated])
+        destination = Path(output).resolve()
+        if destination.exists() and not destination.is_file():
+            with generated.open("rb") as source, destination.open("wb") as stream:
+                shutil.copyfileobj(source, stream)
+            return
+        with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temp:
+            temporary = Path(temp.name)
+        try:
+            shutil.copyfile(generated, temporary)
+            temporary.replace(destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, OSError, ValueError) as error:
+        fail(str(error))
